@@ -4,6 +4,7 @@
 const DICT = {
   ar: {
     brandTag: 'مساعدك في فهم الكتاب',
+    brandHomeAria: 'حكيم — الموقع الرسمي، يفتح في تبويب جديد',
     sessionChip: 'بياناتك في هذا التاب',
     newBook: 'كتاب جديد',
     eyebrow: 'تعلّم أذكى مع حكيم',
@@ -106,6 +107,7 @@ const DICT = {
   },
   en: {
     brandTag: 'Your study companion',
+    brandHomeAria: 'Hakim — official site, opens in a new tab',
     sessionChip: 'Your data stays in this tab',
     newBook: 'New book',
     eyebrow: 'Study smarter with Hakim',
@@ -447,6 +449,7 @@ function applyLang() {
   html.dir = state.lang === 'en' ? 'ltr' : 'rtl';
   for (const el of $$('[data-i18n]')) el.textContent = t(el.dataset.i18n);
   for (const el of $$('[data-i18n-ph]')) el.placeholder = t(el.dataset.i18nPh);
+  for (const el of $$('[data-i18n-aria]')) el.setAttribute('aria-label', t(el.dataset.i18nAria));
   $('#langToggle').textContent = state.lang === 'en' ? 'ع' : 'EN';
   document.title =
     state.lang === 'en'

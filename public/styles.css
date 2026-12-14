@@ -77,9 +77,10 @@ a { color: var(--deep); }
 .topbar .brand-text strong { color: var(--ink); font-weight: 800; }
 .topbar .brand-text small { color: var(--purple); font-weight: 700; }
 .brand { display: flex; align-items: center; gap: 0.65rem; text-decoration: none; color: inherit; }
-.brand-mark { display: grid; place-items: center; width: 38px; height: 38px; flex: 0 0 38px; }
+.brand-mark { display: grid; place-items: center; width: 38px; height: 38px; flex: 0 0 38px; border-radius: 12px; }
+.brand-mark:focus-visible, .brand-text:focus-visible { outline: 3px solid var(--purple); outline-offset: 3px; border-radius: 12px; }
 .brand-mark svg, .brand-mark img { width: 38px; height: 38px; display: block; }
-.brand-text { display: flex; flex-direction: column; line-height: 1.15; }
+.brand-text { display: flex; flex-direction: column; line-height: 1.15; text-decoration: none; color: inherit; }
 .brand-text strong { font-size: 1.05rem; letter-spacing: -0.01em; }
 .brand-text small { color: var(--muted); font-size: 0.76rem; }
 .top-actions { display: flex; align-items: center; gap: 0.5rem; }
