@@ -4,7 +4,7 @@
 const DICT = {
   ar: {
     brandTag: 'مساعدك في فهم الكتاب',
-    sessionChip: 'جلسة مؤقتة',
+    sessionChip: 'بياناتك في هذا التاب',
     newBook: 'كتاب جديد',
     eyebrow: 'تعلّم أذكى مع حكيم',
     heroTitle: 'ارفع كتابك ودع حكيم يساعدك على فهمه',
@@ -22,7 +22,8 @@ const DICT = {
     f4d: 'أهم الأفكار والتعريفات والقوانين في صفحة واحدة للمراجعة.',
     noticeTitle: 'ملاحظة مهمة عن الخصوصية',
     noticeBody:
-      'ملفك ومحتواه يبقيان في ذاكرة الجلسة فقط، ولا يُحفظان في أي قاعدة بيانات ولا يُربطان بأي حساب. تحديث الصفحة أو نوم الخادم قد يفقد التقدم، لذا ابدأ برفع الملف مرة أخرى عند الحاجة.',
+      'لا نحفظ كتابك ولا أي بيانات عنه على الخادم: النص والفهرس يبقيان في ذاكرة هذه الصفحة فقط، ولا يُربطان بأي حساب ولا قاعدة بيانات. تحديث الصفحة أو إغلاقها يفقد التقدم، لذلك ارفع الملف مرة أخرى عند الحاجة.',
+    reloadNote: 'أعدت تحميل الصفحة، لذلك يحتاج الكتاب إلى رفع مرة أخرى. لا نحتفظ بأي نسخة على الخادم.',
     step1: 'رفع الملف',
     step2: 'التحليل',
     step3: 'الفهرس',
@@ -39,7 +40,7 @@ const DICT = {
     langEn: 'English',
     analyzeBtn: 'ابدأ التحليل',
     back: 'رجوع',
-    uploadFine: 'لا يُحفظ الملف بعد المعالجة: نستخرج النص ونحتفظ به في ذاكرة الجلسة فقط.',
+    uploadFine: 'لا يُحفظ الملف على الخادم: نستخرج النص ونعيده إلى صفحتك، ويبقى هنا فقط.',
     procTitle: 'جارٍ تحليل الكتاب…',
     procHint: 'الكتب المصورة تحتاج وقتًا أطول لأننا نحوّل الصفحات إلى نص (OCR).',
     errTitle: 'تعذر إكمال التحليل',
@@ -56,11 +57,13 @@ const DICT = {
     aSummaryD: 'أهم المعلومات والقوانين',
     showText: 'عرض نص الدرس من الكتاب',
     backToLesson: 'رجوع إلى الدرس',
-    footerNote: 'نسخة MVP: لا قاعدة بيانات، لا حسابات، جلسة مؤقتة.',
+    footerNote: 'نسخة MVP: لا قاعدة بيانات، لا حسابات، ولا حفظ للكتاب على الخادم.',
+    serverWaking: 'الخادم كان نائماً ويستيقظ الآن… قد يستغرق نصف دقيقة.',
+    reextract: 'أُعيد تشغيل الخادم، نعيد تجهيز الكتاب من الملف نفسه…',
   },
   en: {
     brandTag: 'Your study companion',
-    sessionChip: 'Temporary session',
+    sessionChip: 'Your data stays in this tab',
     newBook: 'New book',
     eyebrow: 'Study smarter with Hakim',
     heroTitle: 'Upload your book and let Hakim help you understand it',
@@ -78,7 +81,8 @@ const DICT = {
     f4d: 'Key ideas, definitions and formulas on one revision page.',
     noticeTitle: 'A note about privacy',
     noticeBody:
-      'Your file and its content stay in session memory only. Nothing is stored in a database and nothing is linked to an account. Refreshing the page or the server going to sleep can lose the work, so upload again when needed.',
+      'Your book and everything about it stay in this page only. Nothing is stored on the server, in a database or against an account. Reloading or closing the page loses the work, so upload again when needed.',
+    reloadNote: 'You reloaded the page, so the book needs uploading again. No copy is kept on the server.',
     step1: 'Upload',
     step2: 'Analysis',
     step3: 'Index',
@@ -95,7 +99,7 @@ const DICT = {
     langEn: 'English',
     analyzeBtn: 'Start analysis',
     back: 'Back',
-    uploadFine: 'The file is not stored after processing: we keep the extracted text in session memory only.',
+    uploadFine: 'The file is not kept on the server: the text comes back to your page and stays there.',
     procTitle: 'Analysing the book…',
     procHint: 'Scanned books take longer because pages are turned into text with OCR.',
     errTitle: 'Analysis could not finish',
@@ -112,7 +116,9 @@ const DICT = {
     aSummaryD: 'Key facts and rules',
     showText: 'Show the lesson text from the book',
     backToLesson: 'Back to the lesson',
-    footerNote: 'MVP: no database, no accounts, temporary session.',
+    footerNote: 'MVP: no database, no accounts, the book is never stored on the server.',
+    serverWaking: 'The server was asleep and is waking up… this can take half a minute.',
+    reextract: 'The server restarted, so we are preparing the book again from your file…',
   },
 };
 
@@ -120,11 +126,11 @@ const state = {
   lang: 'ar',
   contentLang: 'ar',
   meta: null,
-  bookId: null,
   book: null,
   lesson: null,
   quiz: null,
   quizIndex: 0,
+  quizResults: {},
   chat: [],
   busy: false,
   engine: null,
@@ -144,7 +150,7 @@ function esc(str) {
     .replace(/'/g, '&#39;');
 }
 
-/* ===== Minimal Markdown renderer (safe: escapes first) ===== */
+/* ===== Minimal Markdown renderer (escapes first) ===== */
 function inlineMd(text) {
   let s = esc(text);
   s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
@@ -262,7 +268,7 @@ function show(view) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-function toast(message, ms = 4200) {
+function toast(message, ms = 4500) {
   const el = $('#toast');
   el.textContent = message;
   el.hidden = false;
@@ -272,36 +278,51 @@ function toast(message, ms = 4200) {
   }, ms);
 }
 
-async function api(path, options = {}) {
-  const res = await fetch(path, {
-    credentials: 'same-origin',
-    ...options,
-    headers: { ...(options.body && !(options.body instanceof FormData) ? { 'content-type': 'application/json' } : {}), ...(options.headers || {}) },
-  });
-  let payload = null;
-  const text = await res.text();
+/**
+ * fetch wrapper. A free Render instance sleeps and cold-starts in ~30-60s, so a
+ * slow request is shown as "waking up" rather than as a failure.
+ */
+async function api(path, options = {}, onSlow) {
+  const started = Date.now();
+  let slowTimer = null;
+  if (onSlow) {
+    slowTimer = setTimeout(() => onSlow(), 4000);
+  }
   try {
-    payload = text ? JSON.parse(text) : null;
-  } catch (e) {
-    payload = { error: text || `HTTP ${res.status}` };
+    const res = await fetch(path, {
+      ...options,
+      headers: {
+        ...(options.body && !(options.body instanceof FormData) ? { 'content-type': 'application/json' } : {}),
+        ...(options.headers || {}),
+      },
+    });
+    const text = await res.text();
+    let payload = null;
+    try {
+      payload = text ? JSON.parse(text) : null;
+    } catch (e) {
+      payload = { error: text || `HTTP ${res.status}` };
+    }
+    if (!res.ok) {
+      const err = new Error((payload && payload.error) || `HTTP ${res.status}`);
+      err.status = res.status;
+      err.slow = Date.now() - started > 4000;
+      throw err;
+    }
+    return payload;
+  } finally {
+    if (slowTimer) clearTimeout(slowTimer);
   }
-  if (!res.ok) {
-    const err = new Error((payload && payload.error) || `HTTP ${res.status}`);
-    err.status = res.status;
-    throw err;
-  }
-  return payload;
 }
 
 function setEngine(engine) {
   if (!engine) return;
   state.engine = engine;
   const note = $('#engineNote');
-  note.textContent =
-    engine === 'n8n' ? L('مسار المعالجة: n8n', 'Pipeline: n8n') : L('مسار المعالجة: مباشر', 'Pipeline: direct');
+  if (note) note.textContent = engine === 'n8n' ? L('مسار المعالجة: n8n', 'Pipeline: n8n') : L('مسار المعالجة: مباشر', 'Pipeline: direct');
 }
 
-/* ===== i18n application ===== */
+/* ===== i18n ===== */
 function applyLang() {
   const html = document.documentElement;
   html.lang = state.lang;
@@ -318,14 +339,50 @@ function applyLang() {
   if (state.engine) setEngine(state.engine);
 }
 
+/* ===== payload builders ===== */
+function bookMeta() {
+  const b = state.book;
+  return {
+    lang: b.lang,
+    grade: b.grade,
+    bookTitle: b.title,
+    subject: b.subject,
+  };
+}
+
+function lessonPayload(extra = {}) {
+  const b = state.book;
+  const lesson = state.lesson;
+  const pages = b.pages.filter((p) => p.n >= lesson.startPage && p.n <= lesson.endPage);
+  return {
+    ...bookMeta(),
+    lessonTitle: lesson.title,
+    lesson: { startPage: lesson.startPage, endPage: lesson.endPage },
+    pages,
+    ...extra,
+  };
+}
+
+function wholeBookPayload(extra = {}) {
+  const b = state.book;
+  return {
+    ...bookMeta(),
+    lessonTitle: state.lesson ? state.lesson.title : b.title,
+    lesson: state.lesson ? { startPage: state.lesson.startPage, endPage: state.lesson.endPage } : null,
+    pages: b.pages.map((p) => ({ n: p.n, text: (p.text || '').slice(0, 6000) })),
+    ...extra,
+  };
+}
+
 /* ===== Upload ===== */
 function initUploadForm() {
   const select = $('#gradeSelect');
   const grades = (state.meta && state.meta.grades) || [];
+  const previous = select.value;
   select.innerHTML = grades
     .map((g) => `<option value="${esc(g.id)}">${esc(state.lang === 'en' ? g.en : g.ar)}</option>`)
     .join('');
-  select.value = 'g6';
+  select.value = previous || 'g5';
 
   const drop = $('#dropzone');
   const input = $('#fileInput');
@@ -350,8 +407,6 @@ function initUploadForm() {
       $('#dzTitle').textContent = `${current.name}${sizeText}`;
     };
     label();
-    // Some browsers report size 0 until the file handle is read, so retry a few
-    // times instead of showing "0.0 MB".
     let tries = 0;
     const refresh = setInterval(() => {
       tries += 1;
@@ -390,43 +445,10 @@ function initUploadForm() {
   $('#analyzeBtn').addEventListener('click', () => startAnalysis());
 }
 
-async function startAnalysis() {
-  const file = $('#dropzone')._file;
-  if (!file) return;
-  const form = new FormData();
-  form.append('file', file, file.name);
-  form.append('subject', $('#subjectInput').value || '');
-  form.append('grade', $('#gradeSelect').value || 'g6');
-  form.append('lang', state.contentLang || 'ar');
-
-  show('processing');
-  $('#procSpinner').hidden = false;
-  $('#procError').hidden = true;
-  $('#procTitle').textContent = t('procTitle');
-  $('#procStage').textContent = L('جارٍ رفع الملف…', 'Uploading the file…');
-  $('#procBar').style.width = '3%';
-
-  try {
-    const res = await uploadWithProgress(form, (pct) => {
-      // upload owns the first 60% of the bar, analysis the rest
-      const shown = Math.max(3, Math.round(pct * 0.6));
-      $('#procBar').style.width = `${shown}%`;
-      $('#procStage').textContent = L(`جارٍ رفع الملف… ${pct}%`, `Uploading the file… ${pct}%`);
-    });
-    state.bookId = res.bookId;
-    $('#procBar').style.width = '62%';
-    $('#procStage').textContent = L('بدأ التحليل…', 'Analysis started…');
-    pollStatus();
-  } catch (err) {
-    showProcessingError(err.message);
-  }
-}
-
 function uploadWithProgress(form, onProgress) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', '/api/books');
-    xhr.withCredentials = true;
+    xhr.open('POST', '/api/extract');
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable && e.total) onProgress(Math.round((e.loaded / e.total) * 100));
     };
@@ -443,9 +465,81 @@ function uploadWithProgress(form, onProgress) {
     xhr.onerror = () =>
       reject(new Error(L('تعذر إرسال الملف. تحقق من الاتصال ثم حاول مرة أخرى.', 'Could not send the file. Check your connection and try again.')));
     xhr.ontimeout = () => reject(new Error(L('انتهت مهلة الرفع.', 'The upload timed out.')));
-    xhr.timeout = 10 * 60 * 1000;
+    xhr.timeout = 15 * 60 * 1000;
     xhr.send(form);
   });
+}
+
+let pollTimer = null;
+
+async function startAnalysis(attempt = 1) {
+  const file = $('#dropzone')._file;
+  if (!file) return;
+  const form = new FormData();
+  form.append('file', file, file.name);
+  form.append('subject', $('#subjectInput').value || '');
+  form.append('grade', $('#gradeSelect').value || 'g5');
+  form.append('lang', state.contentLang || 'ar');
+
+  if (attempt === 1) {
+    show('processing');
+    $('#procSpinner').hidden = false;
+    $('#procError').hidden = true;
+    $('#procTitle').textContent = t('procTitle');
+    $('#procStage').textContent = L('جارٍ رفع الملف…', 'Uploading the file…');
+    $('#procBar').style.width = '3%';
+  }
+
+  try {
+    const res = await uploadWithProgress(form, (pct) => {
+      if (attempt > 1) return;
+      const shown = Math.max(3, Math.round(pct * 0.55));
+      $('#procBar').style.width = `${shown}%`;
+      $('#procStage').textContent = L(`جارٍ رفع الملف… ${pct}%`, `Uploading the file… ${pct}%`);
+    });
+    $('#procBar').style.width = '60%';
+    $('#procStage').textContent = L('بدأ التحليل…', 'Analysis started…');
+    pollJob(res.jobId, file, attempt);
+  } catch (err) {
+    showProcessingError(err.message);
+  }
+}
+
+function pollJob(jobId, file, attempt) {
+  clearInterval(pollTimer);
+  pollTimer = setInterval(async () => {
+    try {
+      const job = await api(`/api/jobs/${jobId}`, {}, () => {
+        $('#procStage').textContent = t('serverWaking');
+      });
+      if (job.phase === 'ready') {
+        clearInterval(pollTimer);
+        $('#procBar').style.width = '100%';
+        state.book = job.book;
+        renderIndex();
+        show('index');
+        return;
+      }
+      if (job.phase === 'error') {
+        clearInterval(pollTimer);
+        showProcessingError(job.error || L('حدث خطأ غير معروف.', 'Something went wrong.'));
+        return;
+      }
+      $('#procBar').style.width = `${Math.max(3, Math.min(99, job.progress || 5))}%`;
+      $('#procStage').textContent = job.message || '';
+    } catch (err) {
+      clearInterval(pollTimer);
+      if (err.status === 404 && attempt < 3) {
+        // The server restarted mid-extraction. The file is still here, so just
+        // run it again instead of asking the user to start over.
+        $('#procStage').textContent = t('reextract');
+        $('#procBar').style.width = '5%';
+        startAnalysis(attempt + 1);
+        return;
+      }
+      showProcessingError(err.message);
+    }
+  }, 1500);
 }
 
 function showProcessingError(message) {
@@ -457,43 +551,7 @@ function showProcessingError(message) {
   $('#procBar').style.width = '0%';
 }
 
-let pollTimer = null;
-
-function pollStatus() {
-  clearInterval(pollTimer);
-  pollTimer = setInterval(async () => {
-    try {
-      const { status } = await api(`/api/books/${state.bookId}/status`);
-      if (!status) return;
-      if (status.phase === 'processing') {
-        $('#procBar').style.width = `${Math.max(4, status.progress || 4)}%`;
-        $('#procStage').textContent = status.message || '';
-        return;
-      }
-      clearInterval(pollTimer);
-      if (status.phase === 'ready') {
-        $('#procBar').style.width = '100%';
-        await loadBook();
-      } else if (status.phase === 'error') {
-        showProcessingError(status.error || L('حدث خطأ غير معروف.', 'Something went wrong.'));
-      } else if (status.phase === 'gone') {
-        showProcessingError(L('انتهت الجلسة على الخادم. ارفع الملف مرة أخرى.', 'The session expired on the server. Please upload again.'));
-      }
-    } catch (err) {
-      clearInterval(pollTimer);
-      showProcessingError(err.message);
-    }
-  }, 1500);
-}
-
 /* ===== Index ===== */
-async function loadBook() {
-  const book = await api(`/api/books/${state.bookId}`);
-  state.book = book;
-  renderIndex();
-  show('index');
-}
-
 function renderIndex() {
   const book = state.book;
   if (!book) return;
@@ -511,10 +569,7 @@ function renderIndex() {
   $('#bookBadges').innerHTML = badges.join('');
 
   $('#bookWarnings').innerHTML = (book.warnings || [])
-    .map(
-      (w) =>
-        `<div class="warn-line"><span>⚠️</span><span>${esc(w.text)}</span></div>`
-    )
+    .map((w) => `<div class="warn-line"><span>⚠️</span><span>${esc(w.text)}</span></div>`)
     .join('');
 
   $('#chapterList').innerHTML = (book.chapters || [])
@@ -546,27 +601,20 @@ function renderIndex() {
 }
 
 /* ===== Lesson ===== */
-async function openLesson(lessonId) {
+function openLesson(lessonId) {
   const book = state.book;
   if (!book) return;
   const lesson = book.lessons.find((l) => l.id === lessonId);
   if (!lesson) return;
   state.lesson = lesson;
-  state.chat = [];
+  state.chat = (state.chats && state.chats[lesson.id]) || [];
   renderLessonHeader();
   show('lesson');
-  try {
-    const data = await api(`/api/books/${state.bookId}/lessons/${lessonId}`);
-    $('#lessonTextBody').textContent = data.text || L('لا يوجد نص في هذا الدرس.', 'No text in this lesson.');
-  } catch (err) {
-    $('#lessonTextBody').textContent = err.message;
-  }
-  try {
-    const chat = await api(`/api/books/${state.bookId}/chat/${lessonId}`);
-    state.chat = chat.messages || [];
-  } catch (e) {
-    state.chat = [];
-  }
+  const text = book.pages
+    .filter((p) => p.n >= lesson.startPage && p.n <= lesson.endPage && p.text)
+    .map((p) => `${L('صفحة', 'page')} ${p.n}\n${p.text}`)
+    .join('\n\n');
+  $('#lessonTextBody').textContent = text || L('لا يوجد نص في هذا الدرس.', 'No text in this lesson.');
 }
 
 function renderLessonHeader() {
@@ -590,7 +638,7 @@ function openPanel(kicker, title) {
 }
 
 function loadingBlock(text) {
-  return `<div class="typing"><i></i><i></i><i></i> <span>${esc(text)}</span></div>`;
+  return `<div class="typing"><i></i><i></i><i></i> <span class="typing-text">${esc(text)}</span></div>`;
 }
 
 async function runExplain(simpler = false) {
@@ -600,10 +648,14 @@ async function runExplain(simpler = false) {
   $('#panelBody').innerHTML = loadingBlock(L('حكيم يكتب الشرح من صفحات الدرس…', 'Hakim is writing the explanation from the lesson pages…'));
   $('#simplerBtn').addEventListener('click', () => runExplain(true));
   try {
-    const res = await api(`/api/books/${state.bookId}/lessons/${lesson.id}/explain`, {
-      method: 'POST',
-      body: JSON.stringify({ simpler }),
-    });
+    const res = await api(
+      '/api/explain',
+      { method: 'POST', body: JSON.stringify(lessonPayload({ simpler })) },
+      () => {
+        const el = $('#panelBody .typing-text');
+        if (el) el.textContent = t('serverWaking');
+      }
+    );
     setEngine(res.engine);
     $('#panelBody').innerHTML = `<div class="md">${mdToHtml(res.markdown)}</div>`;
   } catch (err) {
@@ -616,7 +668,10 @@ async function runSummary() {
   openPanel(L('الملخص', 'Summary'), lesson.title);
   $('#panelBody').innerHTML = loadingBlock(L('حكيم يجمع أهم المعلومات…', 'Hakim is collecting the key facts…'));
   try {
-    const res = await api(`/api/books/${state.bookId}/lessons/${lesson.id}/summary`, { method: 'POST', body: '{}' });
+    const res = await api('/api/summary', { method: 'POST', body: JSON.stringify(lessonPayload()) }, () => {
+      const el = $('#panelBody .typing-text');
+      if (el) el.textContent = t('serverWaking');
+    });
     setEngine(res.engine);
     $('#panelBody').innerHTML = `<div class="md">${mdToHtml(res.markdown)}</div>`;
   } catch (err) {
@@ -675,16 +730,23 @@ function runAsk() {
     log.appendChild(pending);
     log.scrollTop = log.scrollHeight;
     try {
-      const res = await api(`/api/books/${state.bookId}/ask`, {
-        method: 'POST',
-        body: JSON.stringify({ question: question.trim(), lessonId: state.lesson.id }),
-      });
+      const history = state.chat.slice(-7, -1).map((m) => ({ role: m.role, content: m.content }));
+      const res = await api(
+        '/api/ask',
+        { method: 'POST', body: JSON.stringify(wholeBookPayload({ question: question.trim(), history })) },
+        () => {
+          const el = pending.querySelector('.typing-text');
+          if (el) el.textContent = t('serverWaking');
+        }
+      );
       setEngine(res.engine);
       state.chat.push({ role: 'assistant', content: res.answer, sources: res.sources });
     } catch (err) {
       state.chat.push({ role: 'assistant', content: `⚠️ ${err.message}` });
     } finally {
       state.busy = false;
+      state.chats = state.chats || {};
+      state.chats[state.lesson.id] = state.chat;
       renderChat();
     }
   };
@@ -696,9 +758,7 @@ function runAsk() {
     input.value = '';
     ask(value);
   });
-  $$('#suggestions .suggestion').forEach((btn) =>
-    btn.addEventListener('click', () => ask(btn.textContent))
-  );
+  $$('#suggestions .suggestion').forEach((btn) => btn.addEventListener('click', () => ask(btn.textContent)));
 }
 
 /* ===== Quiz ===== */
@@ -707,9 +767,12 @@ async function startQuiz() {
   openPanel(L('اختبرني', 'Quiz me'), lesson.title);
   $('#panelBody').innerHTML = loadingBlock(L('حكيم يكتب أسئلة من محتوى الدرس…', 'Hakim is writing questions from the lesson…'));
   try {
-    const quiz = await api(`/api/books/${state.bookId}/lessons/${lesson.id}/quiz`, { method: 'POST', body: '{}' });
-    setEngine(quiz.engine);
-    state.quiz = quiz;
+    const res = await api('/api/quiz', { method: 'POST', body: JSON.stringify(lessonPayload()) }, () => {
+      const el = $('#panelBody .typing-text');
+      if (el) el.textContent = t('serverWaking');
+    });
+    setEngine(res.engine);
+    state.quiz = res.items;
     state.quizIndex = 0;
     state.quizResults = {};
     renderQuizQuestion();
@@ -729,10 +792,9 @@ const TYPE_LABEL = {
 };
 
 function renderQuizQuestion() {
-  const quiz = state.quiz;
-  const item = quiz.items[state.quizIndex];
-  const done = Object.keys(state.quizResults).length;
-  const dots = quiz.items
+  const items = state.quiz;
+  const item = items[state.quizIndex];
+  const dots = items
     .map((q, i) => {
       const r = state.quizResults[q.id];
       const cls = i === state.quizIndex ? 'current' : r ? (r.verdict === 'correct' ? 'correct' : 'wrong') : '';
@@ -793,13 +855,9 @@ function renderQuizQuestion() {
     $('#submitAnswer').disabled = true;
     $('#feedbackArea').innerHTML = loadingBlock(L('جارٍ التصحيح…', 'Marking…'));
     try {
-      const res = await api(`/api/books/${state.bookId}/quiz/${quiz.id}/answer`, {
-        method: 'POST',
-        body: JSON.stringify({ itemId: item.id, answer }),
-      });
-      setEngine(res.engine);
-      state.quizResults[item.id] = res;
-      renderFeedback(item, res);
+      const result = await markAnswer(item, answer);
+      state.quizResults[item.id] = result;
+      renderFeedback(item, result);
     } catch (err) {
       $('#feedbackArea').innerHTML = `<div class="feedback bad"><strong>${esc(L('تعذر التصحيح', 'Could not mark'))}</strong>${esc(err.message)}</div>`;
       $('#submitAnswer').disabled = false;
@@ -807,12 +865,75 @@ function renderQuizQuestion() {
   });
 }
 
+async function markAnswer(item, answer) {
+  const lang = state.book.lang;
+  if (item.type === 'short') {
+    const res = await api(
+      '/api/grade',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          lang,
+          grade: state.book.grade,
+          question: item.question,
+          expected: item.answer,
+          answer: String(answer),
+        }),
+      },
+      () => {
+        const el = $('#feedbackArea .typing-text');
+        if (el) el.textContent = t('serverWaking');
+      }
+    );
+    setEngine(res.engine);
+    return {
+      verdict: res.verdict,
+      score: res.score,
+      feedback: res.feedback,
+      correctAnswer: item.answer,
+      explanation: item.explanation,
+      page: item.page,
+    };
+  }
+
+  let correct = false;
+  if (item.type === 'tf') {
+    const truthy = ['صح', 'صحيح', 'true', 'yes', 'نعم'].includes(normalizeAnswer(answer));
+    const answered = truthy ? 'true' : 'false';
+    correct = answered === item.answer;
+  } else if (item.type === 'fill') {
+    const variants = new Set([item.answer, ...(item.acceptable || [])].map(normalizeAnswer));
+    correct = variants.has(normalizeAnswer(answer));
+  } else {
+    correct = normalizeAnswer(answer) === normalizeAnswer(item.answer);
+  }
+  return {
+    verdict: correct ? 'correct' : 'wrong',
+    score: correct ? 1 : 0,
+    correctAnswer: item.type === 'tf' ? (item.answer === 'true' ? L('صح', 'True') : L('خطأ', 'False')) : item.answer,
+    explanation: item.explanation,
+    page: item.page,
+  };
+}
+
+function normalizeAnswer(text) {
+  let s = String(text || '');
+  try {
+    s = s.normalize('NFKC');
+  } catch (e) {}
+  s = s.replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, '');
+  s = s.replace(/[\u0623\u0625\u0622\u0671]/g, '\u0627');
+  s = s.replace(/\u0649/g, '\u064A');
+  s = s.replace(/\u0629/g, '\u0647');
+  s = s.replace(/[^\p{L}\p{N}\s]/gu, ' ');
+  return s.replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
 function renderFeedback(item, res) {
   $$('#panelBody .option').forEach((btn) => {
     btn.disabled = true;
     const val = btn.dataset.opt;
-    const correctVal =
-      item.type === 'tf' ? (res.correctAnswer === L('صح', 'True') ? 'true' : 'false') : res.correctAnswer;
+    const correctVal = item.type === 'tf' ? (normalizeAnswer(res.correctAnswer) === normalizeAnswer(L('صح', 'True')) ? 'true' : 'false') : res.correctAnswer;
     if (val === correctVal) btn.classList.add('correct');
     else if (btn.classList.contains('selected')) btn.classList.add('wrong');
   });
@@ -825,9 +946,7 @@ function renderFeedback(item, res) {
       ? L('إجابة جزئية 👍', 'Partly correct 👍')
       : L('إجابة غير صحيحة', 'Not quite');
   const answerLine =
-    res.verdict === 'correct'
-      ? ''
-      : `<div><strong>${esc(L('الإجابة الصحيحة:', 'Correct answer:'))}</strong> ${esc(res.correctAnswer || '')}</div>`;
+    res.verdict === 'correct' ? '' : `<div><strong>${esc(L('الإجابة الصحيحة:', 'Correct answer:'))}</strong> ${esc(res.correctAnswer || '')}</div>`;
 
   $('#feedbackArea').innerHTML = `<div class="feedback ${cls}">
       <strong>${esc(headline)}</strong>
@@ -837,7 +956,7 @@ function renderFeedback(item, res) {
       ${res.page ? `<div class="ref">${esc(L(`المرجع: صفحة ${res.page}`, `Reference: page ${res.page}`))}</div>` : ''}
     </div>`;
 
-  const isLast = state.quizIndex >= state.quiz.items.length - 1;
+  const isLast = state.quizIndex >= state.quiz.length - 1;
   $('#submitAnswer').outerHTML = `<button class="primary-btn" id="nextQuestion">${
     isLast ? esc(L('عرض النتيجة', 'See my result')) : esc(L('السؤال التالي', 'Next question'))
   }</button>`;
@@ -848,56 +967,63 @@ function renderFeedback(item, res) {
   });
 }
 
-async function showQuizResult() {
-  const quiz = state.quiz;
-  $('#panelBody').innerHTML = loadingBlock(L('نجمع النتيجة…', 'Adding up your score…'));
-  try {
-    const result = await api(`/api/books/${state.bookId}/quiz/${quiz.id}/result`);
-    const pct = result.score;
-    const message =
-      pct >= 85
-        ? L('ممتاز! أتقنت الدرس.', 'Excellent! You have mastered this lesson.')
-        : pct >= 60
-        ? L('جيد جدًا، راجع الأسئلة التي أخطأت فيها.', 'Well done. Review the questions you missed.')
-        : L('تحتاج مراجعة أخرى للدرس ثم أعد الاختبار.', 'Review the lesson again, then retake the quiz.');
-    $('#panelBody').innerHTML = `
-      <div class="result">
-        <div class="result-ring" style="--pct:${pct}"><span>${pct}%</span></div>
-        <h3>${esc(message)}</h3>
-        <p class="muted">${esc(
-          L(`أجبت بشكل صحيح على ${result.review.filter((r) => r.verdict === 'correct').length} من ${result.total} أسئلة`,
-            `You answered ${result.review.filter((r) => r.verdict === 'correct').length} of ${result.total} correctly`)
-        )}</p>
-        <div class="quiz-actions" style="justify-content:center">
-          <button class="primary-btn" id="retakeQuiz">${esc(L('اختبار جديد', 'New quiz'))}</button>
-          <button class="ghost-btn" id="reviewBack">${esc(L('رجوع إلى الدرس', 'Back to lesson'))}</button>
-        </div>
+function showQuizResult() {
+  const items = state.quiz;
+  const review = items.map((item) => {
+    const r = state.quizResults[item.id] || { verdict: 'unanswered', given: '' };
+    return {
+      id: item.id,
+      type: item.type,
+      question: item.question,
+      given: r.given || '',
+      verdict: r.verdict,
+      correctAnswer: r.correctAnswer || (item.type === 'tf' ? (item.answer === 'true' ? 'صح' : 'خطأ') : item.answer),
+      explanation: item.explanation,
+      page: item.page,
+    };
+  });
+  const earned = items.reduce((sum, item) => sum + ((state.quizResults[item.id] || {}).score || 0), 0);
+  const pct = Math.round((earned / items.length) * 100);
+  const correctCount = review.filter((r) => r.verdict === 'correct').length;
+  const message =
+    pct >= 85
+      ? L('ممتاز! أتقنت الدرس.', 'Excellent! You have mastered this lesson.')
+      : pct >= 60
+      ? L('جيد جدًا، راجع الأسئلة التي أخطأت فيها.', 'Well done. Review the questions you missed.')
+      : L('تحتاج مراجعة أخرى للدرس ثم أعد الاختبار.', 'Review the lesson again, then retake the quiz.');
+
+  $('#panelBody').innerHTML = `
+    <div class="result">
+      <div class="result-ring" style="--pct:${pct}"><span>${pct}%</span></div>
+      <h3>${esc(message)}</h3>
+      <p class="muted">${esc(L(`أجبت بشكل صحيح على ${correctCount} من ${items.length} أسئلة`, `You answered ${correctCount} of ${items.length} correctly`))}</p>
+      <div class="quiz-actions" style="justify-content:center">
+        <button class="primary-btn" id="retakeQuiz">${esc(L('اختبار جديد', 'New quiz'))}</button>
+        <button class="ghost-btn" id="reviewBack">${esc(L('رجوع إلى الدرس', 'Back to lesson'))}</button>
       </div>
-      <div class="review">
-        ${result.review
-          .map((r) => {
-            const cls = r.verdict === 'correct' ? 'pill-ok' : r.verdict === 'partial' ? 'pill-partial' : 'pill-bad';
-            const icon = r.verdict === 'correct' ? '✓' : r.verdict === 'partial' ? '≈' : '✕';
-            return `<div class="review-item">
-              <div class="ri-head">
-                <span>${esc(r.question)}</span>
-                <span class="${cls}">${icon}</span>
-              </div>
-              <div class="ri-body">
-                <div><strong>${esc(L('إجابتك:', 'Your answer:'))}</strong> ${esc(r.given || L('بدون إجابة', 'No answer'))}</div>
-                ${r.verdict === 'correct' ? '' : `<div><strong>${esc(L('الصحيحة:', 'Correct:'))}</strong> ${esc(r.correctAnswer)}</div>`}
-                ${r.explanation ? `<div>${esc(r.explanation)}</div>` : ''}
-                ${r.page ? `<div class="ref">${esc(L(`صفحة ${r.page}`, `page ${r.page}`))}</div>` : ''}
-              </div>
-            </div>`;
-          })
-          .join('')}
-      </div>`;
-    $('#retakeQuiz').addEventListener('click', startQuiz);
-    $('#reviewBack').addEventListener('click', () => show('lesson'));
-  } catch (err) {
-    $('#panelBody').innerHTML = `<div class="error-box"><strong>${esc(L('تعذر حساب النتيجة', 'Could not load the result'))}</strong><p>${esc(err.message)}</p></div>`;
-  }
+    </div>
+    <div class="review">
+      ${review
+        .map((r) => {
+          const cls = r.verdict === 'correct' ? 'pill-ok' : r.verdict === 'partial' ? 'pill-partial' : 'pill-bad';
+          const icon = r.verdict === 'correct' ? '✓' : r.verdict === 'partial' ? '≈' : '✕';
+          return `<div class="review-item">
+            <div class="ri-head">
+              <span>${esc(r.question)}</span>
+              <span class="${cls}">${icon}</span>
+            </div>
+            <div class="ri-body">
+              <div><strong>${esc(L('إجابتك:', 'Your answer:'))}</strong> ${esc(r.given || L('بدون إجابة', 'No answer'))}</div>
+              ${r.verdict === 'correct' ? '' : `<div><strong>${esc(L('الصحيحة:', 'Correct:'))}</strong> ${esc(r.correctAnswer)}</div>`}
+              ${r.explanation ? `<div>${esc(r.explanation)}</div>` : ''}
+              ${r.page ? `<div class="ref">${esc(L(`صفحة ${r.page}`, `page ${r.page}`))}</div>` : ''}
+            </div>
+          </div>`;
+        })
+        .join('')}
+    </div>`;
+  $('#retakeQuiz').addEventListener('click', startQuiz);
+  $('#reviewBack').addEventListener('click', () => show('lesson'));
 }
 
 /* ===== Wiring ===== */
@@ -911,8 +1037,9 @@ function wire() {
     show(state.book ? 'index' : 'home');
   });
   $('#newBookBtn').addEventListener('click', () => {
-    $('#dropzone')._file = null;
-    $('#dropzone').classList.remove('has-file');
+    const drop = $('#dropzone');
+    drop._file = null;
+    drop.classList.remove('has-file');
     $('#dzTitle').textContent = t('dropTitle');
     $('#analyzeBtn').disabled = true;
     show('upload');
@@ -924,8 +1051,9 @@ function wire() {
   });
   $('#backHome').addEventListener('click', () => show('home'));
   $('#retryUpload').addEventListener('click', () => {
-    $('#dropzone')._file = null;
-    $('#dropzone').classList.remove('has-file');
+    const drop = $('#dropzone');
+    drop._file = null;
+    drop.classList.remove('has-file');
     $('#dzTitle').textContent = t('dropTitle');
     $('#analyzeBtn').disabled = true;
     show('upload');
@@ -956,22 +1084,17 @@ async function boot() {
     /* meta is optional for the home screen */
   }
   applyLang();
+
+  // A reload loses the in-memory book by design. Say so plainly instead of
+  // blaming a "session".
   try {
-    const current = await api('/api/books/current');
-    if (current && current.status && current.status.phase === 'ready' && current.book) {
-      state.bookId = current.bookId;
-      await loadBook();
-      return;
+    const nav = performance.getEntriesByType('navigation')[0];
+    if (nav && nav.type === 'reload') {
+      const note = $('#reloadNote');
+      if (note) note.hidden = false;
     }
-    if (current && current.status && current.status.phase === 'processing') {
-      state.bookId = current.bookId;
-      show('processing');
-      pollStatus();
-      return;
-    }
-  } catch (e) {
-    /* fresh visit */
-  }
+  } catch (e) {}
+
   show('home');
   try {
     const health = await api('/api/health');

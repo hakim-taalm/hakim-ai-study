@@ -35,7 +35,7 @@
     </span>
   </a>
   <div class="top-actions">
-    <span class="session-chip" data-i18n="sessionChip" title="لا نحفظ أي بيانات على الخادم">جلسة مؤقتة</span>
+    <span class="session-chip" data-i18n="sessionChip" title="لا نحفظ أي بيانات على الخادم">بياناتك في هذا التاب</span>
     <button class="ghost-btn" id="newBookBtn" hidden data-i18n="newBook">كتاب جديد</button>
     <button class="ghost-btn lang-btn" id="langToggle">EN</button>
   </div>
@@ -45,6 +45,7 @@
 
   <!-- ================= HOME ================= -->
   <section class="view" id="view-home">
+    <div class="warn-line" id="reloadNote" hidden data-i18n="reloadNote">أعدت تحميل الصفحة، لذلك يحتاج الكتاب إلى رفع مرة أخرى. لا نحتفظ بأي نسخة على الخادم.</div>
     <div class="hero">
       <div class="hero-copy">
         <span class="eyebrow" data-i18n="eyebrow">تعلّم أذكى مع حكيم</span>
@@ -107,7 +108,7 @@
     <div class="notice-card">
       <div>
         <h4 data-i18n="noticeTitle">ملاحظة مهمة عن الخصوصية</h4>
-        <p data-i18n="noticeBody">ملفك ومحتواه يبقيان في ذاكرة الجلسة فقط، ولا يُحفظان في أي قاعدة بيانات ولا يُربطان بأي حساب. تحديث الصفحة أو نوم الخادم قد يفقد التقدم، لذا ابدأ برفع الملف مرة أخرى عند الحاجة.</p>
+        <p data-i18n="noticeBody">لا نحفظ كتابك ولا أي بيانات عنه على الخادم: النص والفهرس يبقيان في ذاكرة هذه الصفحة فقط، ولا يُربطان بأي حساب ولا قاعدة بيانات. تحديث الصفحة أو إغلاقها يفقد التقدم، لذلك ارفع الملف مرة أخرى عند الحاجة.</p>
       </div>
     </div>
   </section>
@@ -154,7 +155,7 @@
         <button class="primary-btn" id="analyzeBtn" disabled data-i18n="analyzeBtn">ابدأ التحليل</button>
         <button class="ghost-btn" id="backHome" data-i18n="back">رجوع</button>
       </div>
-      <p class="fineprint" data-i18n="uploadFine">لا يُحفظ الملف بعد المعالجة: نستخرج النص ونحتفظ به في ذاكرة الجلسة فقط.</p>
+      <p class="fineprint" data-i18n="uploadFine">لا يُحفظ الملف على الخادم: نستخرج النص ونعيده إلى صفحتك، ويبقى هنا فقط.</p>
     </div>
   </section>
 
@@ -264,7 +265,7 @@
 <footer class="site-footer">
   <span>Hakim AI Study</span>
   <span class="dot">·</span>
-  <span data-i18n="footerNote">نسخة MVP: لا قاعدة بيانات، لا حسابات، جلسة مؤقتة.</span>
+  <span data-i18n="footerNote">نسخة MVP: لا قاعدة بيانات، لا حسابات، ولا حفظ للكتاب على الخادم.</span>
   <span class="dot">·</span>
   <span id="engineNote" class="engine-note"></span>
 </footer>

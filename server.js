@@ -1,5 +1,14 @@
 'use strict';
 
+// Hakim AI Study — stateless backend.
+//
+// The book lives in the browser tab's memory. The server holds no session and
+// no book data: every request carries what it needs. A Render restart or a
+// free-tier sleep therefore cannot lose the user's work. The only server state
+// is a short-lived progress record for an extraction that is running right now
+// (see /api/jobs/:id); if the server restarts mid-extraction the browser simply
+// re-sends the same file.
+
 const express = require('express');
 const multer = require('multer');
 const path = require('path');
@@ -15,84 +24,38 @@ const prompts = require('./lib/prompts');
 const app = express();
 const PORT = process.env.PORT || 8080;
 
-const SESSION_TTL_MS = (Number(process.env.SESSION_TTL_MIN) || 60) * 60 * 1000;
-const MAX_SESSIONS = Number(process.env.MAX_SESSIONS) || 8;
 const MAX_PAGES = Number(process.env.MAX_PAGES) || 400;
 const MAX_OCR_PAGES = Number(process.env.MAX_OCR_PAGES) || 40;
 const MAX_UPLOAD_MB = Number(process.env.MAX_UPLOAD_MB) || 32;
+const JOB_TTL_MS = 15 * 60 * 1000;
 
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '24mb' }));
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1h', extensions: ['html'] }));
 
-/* ------------------------------ Sessions -------------------------------- */
+/* ------------------------- extraction jobs (progress only) ------------------------- */
 
-const sessions = new Map();
+const jobs = new Map();
 
-function newSession() {
-  return {
-    id: crypto.randomBytes(12).toString('hex'),
+function newJob() {
+  const job = {
+    id: crypto.randomBytes(10).toString('hex'),
     createdAt: Date.now(),
-    lastUsed: Date.now(),
+    phase: 'processing',
+    progress: 2,
+    message: '',
+    error: null,
     book: null,
-    status: { phase: 'idle', progress: 0, message: '', error: null },
-    quizzes: new Map(),
-    chats: new Map(),
-    cache: new Map(),
-    inflight: 0,
   };
-}
-
-function parseCookies(header) {
-  const out = {};
-  if (!header) return out;
-  for (const part of header.split(';')) {
-    const idx = part.indexOf('=');
-    if (idx === -1) continue;
-    out[part.slice(0, idx).trim()] = decodeURIComponent(part.slice(idx + 1).trim());
-  }
-  return out;
-}
-
-function evictIfNeeded() {
-  const now = Date.now();
-  for (const [id, s] of sessions) {
-    if (now - s.lastUsed > SESSION_TTL_MS) sessions.delete(id);
-  }
-  if (sessions.size <= MAX_SESSIONS) return;
-  const sorted = [...sessions.values()].sort((a, b) => a.lastUsed - b.lastUsed);
-  while (sessions.size > MAX_SESSIONS && sorted.length) {
-    const victim = sorted.shift();
-    sessions.delete(victim.id);
-  }
-}
-
-function getSession(req, res, { create = true } = {}) {
-  const cookies = parseCookies(req.headers.cookie);
-  let sid = cookies.hakim_sid;
-  let session = sid ? sessions.get(sid) : null;
-  if (!session && create) {
-    session = newSession();
-    res.cookie('hakim_sid', session.id, {
-      httpOnly: true,
-      sameSite: 'lax',
-      path: '/',
-      secure: process.env.NODE_ENV === 'production',
-    });
-    sessions.set(session.id, session);
-    evictIfNeeded();
-  }
-  if (session) session.lastUsed = Date.now();
-  return session;
+  jobs.set(job.id, job);
+  return job;
 }
 
 setInterval(() => {
   const now = Date.now();
-  for (const [id, s] of sessions) {
-    if (now - s.lastUsed > SESSION_TTL_MS) sessions.delete(id);
+  for (const [id, job] of jobs) {
+    if (now - job.createdAt > JOB_TTL_MS) jobs.delete(id);
   }
-}, 5 * 60 * 1000).unref();
-
-/* -------------------------------- Utils --------------------------------- */
+}, 60 * 1000).unref();
 
 function msg(lang, ar, en) {
   return lang === 'en' ? en : ar;
@@ -102,38 +65,59 @@ function bad(res, status, message) {
   return res.status(status).json({ error: message });
 }
 
-function lessonText(book, lesson) {
+/* --------------------------------- payload helpers --------------------------------- */
+
+function pagesFromPayload(payload) {
+  const pages = Array.isArray(payload && payload.pages) ? payload.pages : [];
+  const clean = [];
+  for (const p of pages) {
+    const n = Number(p && p.n);
+    const text = typeof (p && p.text) === 'string' ? p.text : '';
+    if (!Number.isFinite(n) || n < 1) continue;
+    clean.push({ n, text });
+  }
+  return clean.sort((a, b) => a.n - b.n);
+}
+
+function lessonPagesFromPayload(payload, pages) {
+  const lesson = payload && payload.lesson ? payload.lesson : {};
+  let start = Number(lesson.startPage) || (pages.length ? pages[0].n : 1);
+  let end = Number(lesson.endPage) || (pages.length ? pages[pages.length - 1].n : start);
+  if (start > end) [start, end] = [end, start];
+  return { start, end };
+}
+
+function lessonText(pages, start, end, lang) {
   const parts = [];
-  for (let p = lesson.startPage; p <= lesson.endPage; p++) {
-    const page = book.pages[p - 1];
-    if (!page || !page.text) continue;
-    const label = book.lang === 'en' ? `=== page ${p} ===` : `=== صفحة ${p} ===`;
+  for (const page of pages) {
+    if (page.n < start || page.n > end) continue;
+    if (!page.text || !page.text.trim()) continue;
+    const label = lang === 'en' ? `=== page ${page.n} ===` : `=== صفحة ${page.n} ===`;
     parts.push(`${label}\n${page.text}`);
   }
   return parts.join('\n\n');
 }
 
-function requireBook(req, res) {
-  const session = getSession(req, res);
-  if (!session) return { error: bad(res, 401, 'الجلسة غير متاحة. أعد تحميل الصفحة.') };
-  if (!session.book) return { error: bad(res, 404, 'لا يوجد كتاب في هذه الجلسة. ارفع ملف PDF أولًا.') };
-  if (session.status.phase !== 'ready') {
-    return { error: bad(res, 409, 'الكتاب ما زال قيد التحليل. انتظر انتهاء المعالجة.') };
-  }
-  return { session, book: session.book };
+function metaFromPayload(payload) {
+  const lang = payload && payload.lang === 'en' ? 'en' : 'ar';
+  const grade = prompts.gradeInfo(payload && payload.grade, lang);
+  return {
+    lang,
+    grade: grade.id,
+    gradeLabel: grade.label,
+    bookTitle: (payload && payload.bookTitle ? String(payload.bookTitle) : '').slice(0, 200),
+    lessonTitle: (payload && payload.lessonTitle ? String(payload.lessonTitle) : '').slice(0, 200),
+    subject: (payload && payload.subject ? String(payload.subject) : '').slice(0, 120),
+  };
 }
 
-function findLesson(book, lessonId) {
-  return book.lessons.find((l) => l.id === lessonId);
-}
-
-/* ------------------------------- Routes --------------------------------- */
+/* ------------------------------------ routes ------------------------------------ */
 
 app.get('/api/health', (req, res) => {
   res.json({
     ok: true,
+    mode: 'stateless',
     uptime: Math.round(process.uptime()),
-    sessions: sessions.size,
     engine: engineInfo(),
     memoryMb: Math.round(process.memoryUsage().rss / 1048576),
   });
@@ -146,7 +130,6 @@ app.get('/api/meta', (req, res) => {
       maxUploadMb: MAX_UPLOAD_MB,
       maxPages: MAX_PAGES,
       maxOcrPages: MAX_OCR_PAGES,
-      sessionTtlMinutes: Math.round(SESSION_TTL_MS / 60000),
     },
     engine: engineInfo(),
   });
@@ -163,24 +146,17 @@ const upload = multer({
   }),
   limits: { fileSize: MAX_UPLOAD_MB * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
-    const ok =
-      file.mimetype === 'application/pdf' || /\.pdf$/i.test(file.originalname || '');
+    const ok = file.mimetype === 'application/pdf' || /\.pdf$/i.test(file.originalname || '');
     cb(ok ? null : new Error('PDF_ONLY'), ok);
   },
 });
 
-app.post('/api/books', (req, res) => {
-  const session = getSession(req, res);
-  if (!session) return bad(res, 401, 'تعذر إنشاء جلسة.');
-  if (session.status.phase === 'processing') {
-    return bad(res, 409, 'هناك ملف قيد المعالجة بالفعل. انتظر انتهاءه.');
-  }
-
+// Start an extraction. Returns a job id; the browser polls progress and then
+// takes the whole book payload away with it.
+app.post('/api/extract', (req, res) => {
   upload.single('file')(req, res, async (err) => {
     if (err) {
-      if (err.code === 'LIMIT_FILE_SIZE') {
-        return bad(res, 413, `حجم الملف أكبر من ${MAX_UPLOAD_MB} ميجابايت.`);
-      }
+      if (err.code === 'LIMIT_FILE_SIZE') return bad(res, 413, `حجم الملف أكبر من ${MAX_UPLOAD_MB} ميجابايت.`);
       if (err.message === 'PDF_ONLY') return bad(res, 415, 'الملف يجب أن يكون PDF.');
       return bad(res, 400, 'تعذر استلام الملف.');
     }
@@ -190,35 +166,26 @@ app.post('/api/books', (req, res) => {
     const subject = String(req.body.subject || '').slice(0, 120).trim();
     const grade = prompts.gradeInfo(req.body.grade, lang).id;
     const originalName = (req.file.originalname || '').replace(/\.pdf$/i, '').slice(0, 160);
-
-    session.book = null;
-    session.quizzes.clear();
-    session.chats.clear();
-    session.cache.clear();
-    session.status = {
-      phase: 'processing',
-      progress: 2,
-      message: msg(lang, 'جارٍ تجهيز الملف…', 'Preparing the file…'),
-      error: null,
-      startedAt: Date.now(),
-    };
-
     const filePath = req.file.path;
-    res.json({ bookId: session.id, status: 'processing' });
 
-    const setProgress = (stage, progress, message) => {
-      session.status = { ...session.status, phase: 'processing', progress, message };
+    const job = newJob();
+    job.message = msg(lang, 'جارٍ تجهيز الملف…', 'Preparing the file…');
+    res.json({ jobId: job.id });
+
+    const setProgress = (progress, message) => {
+      job.progress = progress;
+      job.message = message;
     };
 
     try {
       const extracted = await extractBook(filePath, {
         maxPages: MAX_PAGES,
         maxOcrPages: MAX_OCR_PAGES,
-        onProgress: (p) => setProgress(p.stage, p.progress, p.message),
+        onProgress: (p) => setProgress(p.progress, p.message),
       });
       await fs.unlink(filePath).catch(() => {});
 
-      setProgress('structuring', 74, msg(lang, 'تحليل الفهرس والفصول…', 'Detecting chapters and lessons…'));
+      setProgress(74, msg(lang, 'تحليل الفهرس والفصول…', 'Detecting chapters and lessons…'));
 
       let index = null;
       let indexEngine = null;
@@ -249,8 +216,6 @@ app.post('/api/books', (req, res) => {
         index.estimated = true;
       }
 
-      setProgress('indexing', 92, msg(lang, 'تجهيز محرك البحث داخل الكتاب…', 'Building the in-book search…'));
-
       const warnings = [...extracted.warnings];
       if (index.estimated) {
         warnings.push({
@@ -263,200 +228,128 @@ app.post('/api/books', (req, res) => {
         });
       }
 
-      session.book = {
+      job.book = {
         title: index.title || originalName || msg(lang, 'كتاب بدون عنوان', 'Untitled book'),
         subject: index.subject || subject,
         grade,
+        gradeLabel: prompts.gradeInfo(grade, lang).label,
         lang,
         pageCount: extracted.pageCount,
         pdfPages: extracted.pdfPages,
-        pages: extracted.pages,
+        pages: extracted.pages.map((p) => ({ n: p.n, text: p.text })),
         chapters: index.chapters,
         lessons: index.lessons,
         warnings,
-        ocrPages: extracted.ocrDone,
-        index: new BookIndex(extracted.pages),
+        ocrPageCount: extracted.ocrDone.length,
         indexEngine,
-        createdAt: Date.now(),
       };
-      session.status = {
-        phase: 'ready',
-        progress: 100,
-        message: msg(lang, 'تم التحليل بنجاح.', 'Analysis complete.'),
-        error: null,
-        startedAt: session.status.startedAt,
-        finishedAt: Date.now(),
-      };
-      console.log(
-        `book ready: ${session.book.pageCount}p, ${session.book.lessons.length} lessons, engine=${indexEngine || 'heuristic'}`
-      );
+      job.phase = 'ready';
+      job.progress = 100;
+      job.message = msg(lang, 'تم التحليل بنجاح.', 'Analysis complete.');
+      console.log(`book ready: ${job.book.pageCount}p, ${job.book.lessons.length} lessons, engine=${indexEngine || 'heuristic'}`);
     } catch (e) {
       console.error('pipeline failed:', e.message);
       await fs.unlink(filePath).catch(() => {});
-      session.status = {
-        phase: 'error',
-        progress: 0,
-        message: msg(lang, 'تعذر تحليل الملف.', 'Could not analyse the file.'),
-        error: e.message || msg(lang, 'خطأ غير معروف', 'Unknown error'),
-      };
+      job.phase = 'error';
+      job.error = e.message || msg(lang, 'خطأ غير معروف', 'Unknown error');
+      job.message = msg(lang, 'تعذر تحليل الملف.', 'Could not analyse the file.');
     }
   });
 });
 
-app.get('/api/books/current', (req, res) => {
-  const session = getSession(req, res, { create: false });
-  if (!session) return res.json({ status: { phase: 'idle' } });
-  const book = session.book;
-  res.json({
-    bookId: session.id,
-    status: session.status,
-    book: book
-      ? {
-          title: book.title,
-          subject: book.subject,
-          pageCount: book.pageCount,
-          grade: book.grade,
-          lang: book.lang,
-          lessons: book.lessons.length,
-          chapters: book.chapters.length,
-        }
-      : null,
-  });
-});
-
-app.get('/api/books/:id/status', (req, res) => {
-  const session = sessions.get(req.params.id);
-  if (!session) return res.json({ status: { phase: 'gone', message: 'انتهت الجلسة. ارفع الملف مرة أخرى.' } });
-  res.json({ status: session.status });
-});
-
-app.get('/api/books/:id', (req, res) => {
-  const session = sessions.get(req.params.id);
-  if (!session || !session.book) return bad(res, 404, 'لا يوجد كتاب في هذه الجلسة.');
-  const b = session.book;
-  res.json({
-    bookId: session.id,
-    title: b.title,
-    subject: b.subject,
-    grade: b.grade,
-    gradeLabel: prompts.gradeInfo(b.grade, b.lang).label,
-    lang: b.lang,
-    pageCount: b.pageCount,
-    chapters: b.chapters,
-    lessons: b.lessons,
-    warnings: b.warnings,
-    ocrPageCount: b.ocrPages.length,
-  });
-});
-
-app.get('/api/books/:id/lessons/:lessonId', (req, res) => {
-  const session = sessions.get(req.params.id);
-  if (!session || !session.book) return bad(res, 404, 'لا يوجد كتاب في هذه الجلسة.');
-  const lesson = findLesson(session.book, req.params.lessonId);
-  if (!lesson) return bad(res, 404, 'الدرس غير موجود.');
-  const text = lessonText(session.book, lesson);
-  res.json({
-    lesson,
-    charCount: text.length,
-    text: text.slice(0, 40000),
-  });
-});
-
-async function runAi(session, key, args, action) {
-  if (key && session.cache.has(key)) return { ...session.cache.get(key), cached: true };
-  const result = await generate(action, args);
-  if (key) {
-    session.cache.set(key, result);
-    if (session.cache.size > 40) session.cache.delete(session.cache.keys().next().value);
+app.get('/api/jobs/:id', (req, res) => {
+  const job = jobs.get(req.params.id);
+  if (!job) return bad(res, 404, 'JOB_GONE');
+  if (job.phase === 'ready') {
+    const book = job.book;
+    jobs.delete(job.id);
+    return res.json({ phase: 'ready', progress: 100, message: job.message, book });
   }
-  return result;
-}
+  res.json({ phase: job.phase, progress: job.progress, message: job.message, error: job.error });
+});
 
-app.post('/api/books/:id/lessons/:lessonId/explain', async (req, res) => {
-  const session = sessions.get(req.params.id);
-  if (!session || !session.book) return bad(res, 404, 'لا يوجد كتاب في هذه الجلسة.');
-  const book = session.book;
-  const lesson = findLesson(book, req.params.lessonId);
-  if (!lesson) return bad(res, 404, 'الدرس غير موجود.');
+/* --------------------------------- AI endpoints --------------------------------- */
 
-  const simpler = Boolean(req.body && req.body.simpler);
-  const text = lessonText(book, lesson);
-  if (!text.trim()) return bad(res, 422, 'لا يوجد نص كافٍ في صفحات هذا الدرس.');
+app.post('/api/explain', async (req, res) => {
+  const pages = pagesFromPayload(req.body);
+  const meta = metaFromPayload(req.body);
+  const { start, end } = lessonPagesFromPayload(req.body, pages);
+  const text = lessonText(pages, start, end, meta.lang);
+  if (!text.trim()) return bad(res, 422, msg(meta.lang, 'لا يوجد نص كافٍ في صفحات هذا الدرس.', 'This lesson has too little text.'));
 
   try {
     const p = prompts.explainPrompt({
       lessonText: text,
-      lang: book.lang,
-      gradeLabel: prompts.gradeInfo(book.grade, book.lang).label,
-      bookTitle: book.title,
-      lessonTitle: lesson.title,
-      subject: book.subject,
-      simpler,
+      lang: meta.lang,
+      gradeLabel: meta.gradeLabel,
+      bookTitle: meta.bookTitle,
+      lessonTitle: meta.lessonTitle,
+      subject: meta.subject,
+      simpler: Boolean(req.body && req.body.simpler),
     });
-    const result = await runAi(session, `explain:${lesson.id}:${simpler ? 'simple' : 'std'}`, p, 'explain');
-    res.json({ markdown: result.text, engine: result.engine, cached: Boolean(result.cached) });
+    const result = await generate('explain', p);
+    res.json({ markdown: result.text, engine: result.engine });
   } catch (e) {
     console.error('explain failed:', e.message);
-    bad(res, 502, msg(book.lang, `تعذر توليد الشرح: ${e.message}`, `Could not generate the explanation: ${e.message}`));
+    bad(res, 502, msg(meta.lang, `تعذر توليد الشرح: ${e.message}`, `Could not generate the explanation: ${e.message}`));
   }
 });
 
-app.post('/api/books/:id/lessons/:lessonId/summary', async (req, res) => {
-  const session = sessions.get(req.params.id);
-  if (!session || !session.book) return bad(res, 404, 'لا يوجد كتاب في هذه الجلسة.');
-  const book = session.book;
-  const lesson = findLesson(book, req.params.lessonId);
-  if (!lesson) return bad(res, 404, 'الدرس غير موجود.');
-  const text = lessonText(book, lesson);
-  if (!text.trim()) return bad(res, 422, 'لا يوجد نص كافٍ في صفحات هذا الدرس.');
+app.post('/api/summary', async (req, res) => {
+  const pages = pagesFromPayload(req.body);
+  const meta = metaFromPayload(req.body);
+  const { start, end } = lessonPagesFromPayload(req.body, pages);
+  const text = lessonText(pages, start, end, meta.lang);
+  if (!text.trim()) return bad(res, 422, msg(meta.lang, 'لا يوجد نص كافٍ في صفحات هذا الدرس.', 'This lesson has too little text.'));
 
   try {
     const p = prompts.summaryPrompt({
       lessonText: text,
-      lang: book.lang,
-      gradeLabel: prompts.gradeInfo(book.grade, book.lang).label,
-      bookTitle: book.title,
-      lessonTitle: lesson.title,
+      lang: meta.lang,
+      gradeLabel: meta.gradeLabel,
+      bookTitle: meta.bookTitle,
+      lessonTitle: meta.lessonTitle,
     });
-    const result = await runAi(session, `summary:${lesson.id}`, p, 'summary');
-    res.json({ markdown: result.text, engine: result.engine, cached: Boolean(result.cached) });
+    const result = await generate('summary', p);
+    res.json({ markdown: result.text, engine: result.engine });
   } catch (e) {
     console.error('summary failed:', e.message);
-    bad(res, 502, msg(book.lang, `تعذر توليد الملخص: ${e.message}`, `Could not generate the summary: ${e.message}`));
+    bad(res, 502, msg(meta.lang, `تعذر توليد الملخص: ${e.message}`, `Could not generate the summary: ${e.message}`));
   }
 });
 
-app.post('/api/books/:id/ask', async (req, res) => {
-  const session = sessions.get(req.params.id);
-  if (!session || !session.book) return bad(res, 404, 'لا يوجد كتاب في هذه الجلسة.');
-  const book = session.book;
+app.post('/api/ask', async (req, res) => {
+  const pages = pagesFromPayload(req.body);
+  const meta = metaFromPayload(req.body);
   const question = String((req.body && req.body.question) || '').trim().slice(0, 800);
-  if (question.length < 2) return bad(res, 400, msg(book.lang, 'اكتب سؤالك أولًا.', 'Type your question first.'));
+  if (question.length < 2) return bad(res, 400, msg(meta.lang, 'اكتب سؤالك أولًا.', 'Type your question first.'));
+  if (!pages.length) return bad(res, 422, msg(meta.lang, 'لا يوجد نص في الكتاب.', 'The book has no text.'));
 
-  const lesson = findLesson(book, (req.body && req.body.lessonId) || '');
-  const lessonPages = lesson
-    ? Array.from({ length: lesson.endPage - lesson.startPage + 1 }, (_, i) => lesson.startPage + i)
-    : [];
+  const { start, end } = lessonPagesFromPayload(req.body, pages);
+  const lessonPages = [];
+  for (let p = start; p <= end; p++) lessonPages.push(p);
 
-  const hits = book.index.search(question, { k: 5, boostPages: lessonPages });
-  const pages = [];
+  const index = new BookIndex(pages);
+  const hits = index.search(question, { k: 5, boostPages: lessonPages });
+  const byPage = new Map(pages.map((p) => [p.n, p]));
+  const contextPages = [];
   const seen = new Set();
   const addPage = (n) => {
     if (seen.has(n)) return;
-    const page = book.pages[n - 1];
+    const page = byPage.get(n);
     if (!page || !page.text) return;
     seen.add(n);
-    pages.push({ n, text: page.text.slice(0, 2200) });
+    contextPages.push({ n, text: page.text.slice(0, 2200) });
   };
   hits.forEach((h) => addPage(h.page));
   lessonPages.slice(0, 4).forEach(addPage);
-  pages.sort((a, b) => a.n - b.n);
-  const contextPages = pages.slice(0, 6);
+  contextPages.sort((a, b) => a.n - b.n);
+  const selected = contextPages.slice(0, 6);
 
-  if (!contextPages.length) {
+  if (!selected.length) {
     return res.json({
       answer: msg(
-        book.lang,
+        meta.lang,
         'لم أجد في صفحات هذا الكتاب نصًا يتعلق بسؤالك. جرّب صياغة أخرى أو اختر درسًا آخر.',
         'I could not find anything in this book related to your question. Try rephrasing it or pick another lesson.'
       ),
@@ -465,91 +358,81 @@ app.post('/api/books/:id/ask', async (req, res) => {
     });
   }
 
-  const chatKey = lesson ? lesson.id : 'book';
-  const history = session.chats.get(chatKey) || [];
-
   try {
     const p = prompts.askPrompt({
       question,
-      contextPages,
-      history: history.slice(-6),
-      lang: book.lang,
-      gradeLabel: prompts.gradeInfo(book.grade, book.lang).label,
-      bookTitle: book.title,
-      lessonTitle: lesson ? lesson.title : book.title,
+      contextPages: selected,
+      history: Array.isArray(req.body.history) ? req.body.history.slice(-6) : [],
+      lang: meta.lang,
+      gradeLabel: meta.gradeLabel,
+      bookTitle: meta.bookTitle,
+      lessonTitle: meta.lessonTitle,
     });
     const result = await generate('ask', p);
-    const sources = [...new Set(contextPages.map((c) => c.n))].sort((a, b) => a - b);
-    const nextHistory = [...history, { role: 'user', content: question }, { role: 'assistant', content: result.text }];
-    session.chats.set(chatKey, nextHistory.slice(-12));
-    res.json({ answer: result.text, sources, engine: result.engine });
+    res.json({
+      answer: result.text,
+      sources: [...new Set(selected.map((c) => c.n))].sort((a, b) => a - b),
+      engine: result.engine,
+    });
   } catch (e) {
     console.error('ask failed:', e.message);
-    bad(res, 502, msg(book.lang, `تعذر الإجابة: ${e.message}`, `Could not answer: ${e.message}`));
+    bad(res, 502, msg(meta.lang, `تعذر الإجابة: ${e.message}`, `Could not answer: ${e.message}`));
   }
 });
 
-app.get('/api/books/:id/chat/:lessonId', (req, res) => {
-  const session = sessions.get(req.params.id);
-  if (!session) return res.json({ messages: [] });
-  const messages = session.chats.get(req.params.lessonId) || [];
-  res.json({ messages });
+app.post('/api/quiz', async (req, res) => {
+  const pages = pagesFromPayload(req.body);
+  const meta = metaFromPayload(req.body);
+  const { start, end } = lessonPagesFromPayload(req.body, pages);
+  const text = lessonText(pages, start, end, meta.lang);
+  if (text.trim().length < 200) {
+    return bad(res, 422, msg(meta.lang, 'نص هذا الدرس قصير جدًا لبناء اختبار منه.', 'This lesson has too little text to build a quiz.'));
+  }
+
+  try {
+    const p = prompts.quizPrompt({
+      lessonText: text,
+      lang: meta.lang,
+      gradeLabel: meta.gradeLabel,
+      bookTitle: meta.bookTitle,
+      lessonTitle: meta.lessonTitle,
+    });
+    const result = await generate('quiz', p);
+    const parsed = parseJson(result.text);
+    const items = buildQuizItems(parsed, end);
+    if (items.length < 3) throw new Error(msg(meta.lang, 'الأسئلة المولّدة غير كافية', 'Not enough questions were generated'));
+    res.json({ items, engine: result.engine });
+  } catch (e) {
+    console.error('quiz failed:', e.message);
+    bad(res, 502, msg(meta.lang, `تعذر إنشاء الاختبار: ${e.message}`, `Could not build the quiz: ${e.message}`));
+  }
 });
 
-/* --------------------------------- Quiz --------------------------------- */
-
-function sanitizeQuiz(quiz) {
-  return {
-    id: quiz.id,
-    lessonId: quiz.lessonId,
-    items: quiz.items.map((i) => ({
-      id: i.id,
-      type: i.type,
-      question: i.question,
-      options: i.options || undefined,
-    })),
-    total: quiz.items.length,
-    answered: quiz.answers.size,
-    score: quizScore(quiz),
-  };
-}
-
-function quizScore(quiz) {
-  if (!quiz.items.length) return 0;
-  let earned = 0;
-  for (const item of quiz.items) {
-    const a = quiz.answers.get(item.id);
-    if (a) earned += a.score;
-  }
-  return Math.round((earned / quiz.items.length) * 100);
-}
-
-function normalizeAnswer(text) {
-  return normalize(String(text || ''));
-}
-
-function buildQuizObject(lessonId, parsed, book) {
+function buildQuizItems(parsed, maxPage) {
   const items = [];
   const raw = (parsed && Array.isArray(parsed.questions) ? parsed.questions : []).filter(Boolean);
   for (const q of raw) {
     const type = ['mcq', 'tf', 'fill', 'short'].includes(q.type) ? q.type : null;
     if (!type || !q.question || q.answer === undefined || q.answer === null) continue;
-    let options = Array.isArray(q.options) ? q.options.map((o) => String(o)).slice(0, 5) : undefined;
+    const options = Array.isArray(q.options) ? q.options.map((o) => String(o)).slice(0, 5) : undefined;
     let answer = String(q.answer).trim();
     if (type === 'mcq') {
       if (!options || options.length < 2) continue;
-      const match = options.find((o) => normalizeAnswer(o) === normalizeAnswer(answer));
+      const match = options.find((o) => normalize(o) === normalize(answer));
       answer = match || answer;
       if (!options.includes(answer)) continue;
     }
     if (type === 'tf') {
-      const n = normalizeAnswer(answer);
+      const n = normalize(answer);
       const isTrue = ['صح', 'صحيح', 'true', 'yes', 'نعم'].includes(n);
-      const isFalse = ['خطا', 'خطا', 'false', 'no', 'لا', 'غلط'].includes(n);
+      const isFalse = ['خطا', 'false', 'no', 'لا', 'غلط'].includes(n);
       if (!isTrue && !isFalse) continue;
       answer = isTrue ? 'true' : 'false';
     }
-    if (type === 'fill' && !answer) continue;
+    if (type === 'fill') {
+      // A blank whose answer is punctuation or a single symbol is not a question.
+      if (!answer || !/[\p{L}\p{N}]/u.test(answer) || answer.length > 60) continue;
+    }
     items.push({
       id: `q${items.length + 1}`,
       type,
@@ -558,179 +441,58 @@ function buildQuizObject(lessonId, parsed, book) {
       answer,
       acceptable: Array.isArray(q.acceptable) ? q.acceptable.map((a) => String(a)) : [],
       explanation: String(q.explanation || '').trim(),
-      page: Number.isFinite(Number(q.page)) ? Math.min(book.pageCount, Math.max(1, Number(q.page))) : null,
+      page: Number.isFinite(Number(q.page)) ? Math.min(maxPage, Math.max(1, Number(q.page))) : null,
     });
   }
   return items;
 }
 
-app.post('/api/books/:id/lessons/:lessonId/quiz', async (req, res) => {
-  const session = sessions.get(req.params.id);
-  if (!session || !session.book) return bad(res, 404, 'لا يوجد كتاب في هذه الجلسة.');
-  const book = session.book;
-  const lesson = findLesson(book, req.params.lessonId);
-  if (!lesson) return bad(res, 404, 'الدرس غير موجود.');
-  const text = lessonText(book, lesson);
-  if (text.trim().length < 200) {
-    return bad(res, 422, msg(book.lang, 'نص هذا الدرس قصير جدًا لبناء اختبار منه.', 'This lesson has too little text to build a quiz.'));
-  }
+// Short answers are judged by the model; multiple choice, true/false and
+// fill-in are marked in the browser against the answer key it already holds.
+app.post('/api/grade', async (req, res) => {
+  const meta = metaFromPayload(req.body);
+  const question = String((req.body && req.body.question) || '').slice(0, 1000);
+  const expected = String((req.body && req.body.expected) || '').slice(0, 1000);
+  const answer = String((req.body && req.body.answer) || '').slice(0, 1200);
+  if (!question || !expected) return bad(res, 400, 'بيانات السؤال ناقصة.');
 
   try {
-    const p = prompts.quizPrompt({
-      lessonText: text,
-      lang: book.lang,
-      gradeLabel: prompts.gradeInfo(book.grade, book.lang).label,
-      bookTitle: book.title,
-      lessonTitle: lesson.title,
+    const p = prompts.gradePrompt({
+      question,
+      expected,
+      answer,
+      lang: meta.lang,
+      gradeLabel: meta.gradeLabel,
     });
-    const result = await generate('quiz', p);
+    const result = await generate('grade', p);
     const parsed = parseJson(result.text);
-    const items = buildQuizObject(lesson.id, parsed, book);
-    if (items.length < 3) throw new Error('الأسئلة المولّدة غير كافية');
-    const quiz = {
-      id: crypto.randomBytes(8).toString('hex'),
-      lessonId: lesson.id,
-      items,
-      answers: new Map(),
-      createdAt: Date.now(),
-    };
-    session.quizzes.set(quiz.id, quiz);
-    res.json({ ...sanitizeQuiz(quiz), engine: result.engine });
+    const score = Math.max(0, Math.min(1, Number(parsed.score) || 0));
+    res.json({
+      score,
+      verdict: parsed.verdict || (score >= 0.99 ? 'correct' : score > 0 ? 'partial' : 'wrong'),
+      feedback: String(parsed.feedback || '').trim(),
+      engine: result.engine,
+    });
   } catch (e) {
-    console.error('quiz failed:', e.message);
-    bad(res, 502, msg(book.lang, `تعذر إنشاء الاختبار: ${e.message}`, `Could not build the quiz: ${e.message}`));
-  }
-});
-
-app.get('/api/books/:id/quiz/:quizId', (req, res) => {
-  const session = sessions.get(req.params.id);
-  if (!session) return bad(res, 404, 'لا توجد جلسة.');
-  const quiz = session.quizzes.get(req.params.quizId);
-  if (!quiz) return bad(res, 404, 'الاختبار غير موجود.');
-  res.json(sanitizeQuiz(quiz));
-});
-
-app.post('/api/books/:id/quiz/:quizId/answer', async (req, res) => {
-  const session = sessions.get(req.params.id);
-  if (!session) return bad(res, 404, 'لا توجد جلسة.');
-  const quiz = session.quizzes.get(req.params.quizId);
-  if (!quiz) return bad(res, 404, 'الاختبار غير موجود.');
-  const book = session.book;
-  const itemId = String((req.body && req.body.itemId) || '');
-  const item = quiz.items.find((i) => i.id === itemId);
-  if (!item) return bad(res, 404, 'السؤال غير موجود.');
-  const given = req.body && req.body.answer !== undefined ? req.body.answer : '';
-
-  let score = 0;
-  let verdict = 'wrong';
-  let feedback = '';
-  let engine = null;
-
-  if (item.type === 'mcq' || item.type === 'tf' || item.type === 'fill') {
-    const expected = item.type === 'tf' ? item.answer : normalizeAnswer(item.answer);
-    const got = item.type === 'tf' ? normalizeAnswer(given) : normalizeAnswer(given);
-    const expectedVariants = new Set([expected]);
-    if (item.type === 'fill') {
-      for (const alt of item.acceptable || []) expectedVariants.add(normalizeAnswer(alt));
-    }
-    if (item.type === 'tf') {
-      const truthy = ['صح', 'صحيح', 'true', 'yes', 'نعم'].includes(got);
-      const falsy = ['خطا', 'false', 'no', 'لا', 'غلط'].includes(got);
-      const answeredTrue = truthy ? 'true' : falsy ? 'false' : null;
-      if (answeredTrue && answeredTrue === expected) {
-        score = 1;
-        verdict = 'correct';
-      }
-    } else if (expectedVariants.has(got)) {
-      score = 1;
-      verdict = 'correct';
-    }
-  } else {
-    try {
-      const p = prompts.gradePrompt({
-        question: item.question,
-        expected: item.answer,
-        answer: String(given).slice(0, 1200),
-        lang: book ? book.lang : 'ar',
-        gradeLabel: book ? prompts.gradeInfo(book.grade, book.lang).label : '',
-      });
-      const result = await generate('grade', p);
-      engine = result.engine;
-      const parsed = parseJson(result.text);
-      score = Math.max(0, Math.min(1, Number(parsed.score) || 0));
-      verdict = parsed.verdict || (score >= 0.99 ? 'correct' : score > 0 ? 'partial' : 'wrong');
-      feedback = String(parsed.feedback || '').trim();
-    } catch (e) {
-      console.error('grade failed:', e.message);
-      const expectedTokens = new Set(tokenize(item.answer));
-      const givenTokens = tokenize(String(given));
-      const hits = givenTokens.filter((t) => expectedTokens.has(t)).length;
-      score = expectedTokens.size ? Math.min(1, hits / expectedTokens.size) : 0;
-      score = score >= 0.6 ? 0.5 : 0;
-      verdict = score > 0 ? 'partial' : 'wrong';
-      feedback = msg(
-        book.lang,
+    console.error('grade failed:', e.message);
+    // Deterministic fallback: keyword overlap against the model answer.
+    const expectedTokens = new Set(tokenize(expected));
+    const givenTokens = tokenize(answer);
+    const hits = givenTokens.filter((t) => expectedTokens.has(t)).length;
+    const ratio = expectedTokens.size ? hits / expectedTokens.size : 0;
+    const score = ratio >= 0.6 ? 0.5 : 0;
+    res.json({
+      score,
+      verdict: score > 0 ? 'partial' : 'wrong',
+      feedback: msg(
+        meta.lang,
         'تم التصحيح بمطابقة الكلمات لأن خدمة التصحيح الذكي لم تستجب.',
         'Graded by keyword matching because the AI grader did not respond.'
-      );
-    }
+      ),
+      engine: null,
+      degraded: true,
+    });
   }
-
-  quiz.answers.set(item.id, { given, score, verdict, feedback });
-
-  res.json({
-    itemId: item.id,
-    correct: verdict === 'correct',
-    verdict,
-    score,
-    correctAnswer: item.type === 'tf' ? (item.answer === 'true' ? msg(book.lang, 'صح', 'True') : msg(book.lang, 'خطأ', 'False')) : item.answer,
-    explanation: item.explanation,
-    feedback,
-    page: item.page,
-    progress: { answered: quiz.answers.size, total: quiz.items.length, score: quizScore(quiz) },
-    engine,
-  });
-});
-
-app.get('/api/books/:id/quiz/:quizId/result', (req, res) => {
-  const session = sessions.get(req.params.id);
-  if (!session) return bad(res, 404, 'لا توجد جلسة.');
-  const quiz = session.quizzes.get(req.params.quizId);
-  if (!quiz) return bad(res, 404, 'الاختبار غير موجود.');
-  const byType = {};
-  for (const item of quiz.items) {
-    const a = quiz.answers.get(item.id);
-    byType[item.type] = byType[item.type] || { total: 0, correct: 0 };
-    byType[item.type].total += 1;
-    if (a && a.verdict === 'correct') byType[item.type].correct += 1;
-  }
-  res.json({
-    score: quizScore(quiz),
-    total: quiz.items.length,
-    answered: quiz.answers.size,
-    byType,
-    review: quiz.items.map((item) => {
-      const a = quiz.answers.get(item.id) || {};
-      return {
-        id: item.id,
-        type: item.type,
-        question: item.question,
-        given: a.given || '',
-        verdict: a.verdict || 'unanswered',
-        correctAnswer: item.type === 'tf' ? (item.answer === 'true' ? 'صح' : 'خطأ') : item.answer,
-        explanation: item.explanation,
-        page: item.page,
-      };
-    }),
-  });
-});
-
-app.delete('/api/books/:id', (req, res) => {
-  const cookies = parseCookies(req.headers.cookie);
-  const sid = cookies.hakim_sid;
-  if (sid) sessions.delete(sid);
-  res.clearCookie('hakim_sid', { path: '/' });
-  res.json({ ok: true });
 });
 
 app.use((req, res) => {
@@ -739,6 +501,6 @@ app.use((req, res) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`Hakim AI Study listening on ${PORT}`);
+  console.log(`Hakim AI Study (stateless) listening on ${PORT}`);
   console.log(`model=${GEMINI_MODEL} n8n=${process.env.N8N_WEBHOOK_URL ? 'configured' : 'not configured'}`);
 });
