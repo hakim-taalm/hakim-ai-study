@@ -5,6 +5,7 @@ const DICT = {
   ar: {
     brandTag: 'مساعدك في فهم الكتاب',
     brandHomeAria: 'حكيم — الموقع الرسمي، يفتح في تبويب جديد',
+    visitsLabel: 'عدد الزوار:',
     sessionChip: 'بياناتك في هذا التاب',
     newBook: 'كتاب جديد',
     eyebrow: 'تعلّم أذكى مع حكيم',
@@ -108,6 +109,7 @@ const DICT = {
   en: {
     brandTag: 'Your study companion',
     brandHomeAria: 'Hakim — official site, opens in a new tab',
+    visitsLabel: 'Visitors:',
     sessionChip: 'Your data stays in this tab',
     newBook: 'New book',
     eyebrow: 'Study smarter with Hakim',
@@ -450,6 +452,7 @@ function applyLang() {
   for (const el of $$('[data-i18n]')) el.textContent = t(el.dataset.i18n);
   for (const el of $$('[data-i18n-ph]')) el.placeholder = t(el.dataset.i18nPh);
   for (const el of $$('[data-i18n-aria]')) el.setAttribute('aria-label', t(el.dataset.i18nAria));
+  renderVisits();
   $('#langToggle').textContent = state.lang === 'en' ? 'ع' : 'EN';
   document.title =
     state.lang === 'en'
@@ -461,6 +464,34 @@ function applyLang() {
   try {
     setMode(currentMode());
   } catch (e) {}
+}
+
+/* ===== visitor counter (aman.hakimkids.com, site=study) ===== */
+const VISITS_URL = 'https://aman.hakimkids.com/counter.php?site=study';
+let visitCount = null;
+
+function renderVisits() {
+  const el = $('#visits-count');
+  if (!el) return;
+  if (typeof visitCount !== 'number') {
+    el.textContent = '—';
+    return;
+  }
+  el.textContent = visitCount.toLocaleString(state.lang === 'en' ? 'en-US' : 'ar-EG');
+}
+
+function loadVisits() {
+  fetch(VISITS_URL, { cache: 'no-store' })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((d) => {
+      if (d && typeof d.count === 'number') {
+        visitCount = d.count;
+        renderVisits();
+      }
+    })
+    .catch(() => {
+      /* the counter is decoration: if it is unreachable, the footer stays as it is */
+    });
 }
 
 /* ===== units (page / slide / section) ===== */
@@ -1470,6 +1501,7 @@ function wire() {
 
 async function boot() {
   wire();
+  loadVisits();
   try {
     state.meta = await api('/api/meta');
     initUploadForm();

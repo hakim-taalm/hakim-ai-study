@@ -398,6 +398,8 @@ a.ts-link { color: var(--deep-2); font-weight: 700; text-decoration: underline; 
 }
 .site-footer .dot { opacity: 0.5; }
 .engine-note { font-family: var(--font-en); font-size: 0.76rem; opacity: 0.85; }
+.visits { display: inline-flex; align-items: center; gap: 0.35rem; }
+.visits b { color: var(--deep); font-weight: 800; font-variant-numeric: tabular-nums; }
 
 /* ===== Responsive ===== */
 @media (max-width: 900px) {
