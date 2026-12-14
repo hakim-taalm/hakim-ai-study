@@ -30,7 +30,14 @@ const MAX_UPLOAD_MB = Number(process.env.MAX_UPLOAD_MB) || 32;
 const JOB_TTL_MS = 15 * 60 * 1000;
 
 app.use(express.json({ limit: '24mb' }));
-app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1h', extensions: ['html'] }));
+app.use(
+  express.static(path.join(__dirname, 'public'), {
+    extensions: ['html'],
+    etag: true,
+    maxAge: 0,
+    setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache'),
+  })
+);
 
 /* ------------------------- extraction jobs (progress only) ------------------------- */
 
