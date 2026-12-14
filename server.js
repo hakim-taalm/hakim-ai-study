@@ -287,6 +287,7 @@ async function buildBook(job, opts) {
     sourceLabel: sourceLabel(sourceType, lang),
     sourceUrl: opts.sourceUrl || '',
     sourceTitle: opts.sourceTitle || '',
+    sourceVia: opts.sourceVia || '',
     pageCount: count,
     count,
     pdfPages: opts.pdfPages || null,
@@ -571,13 +572,14 @@ app.post('/api/extract-youtube', (req, res) => {
         sourceUrl: `https://www.youtube.com/watch?v=${video.id}`,
         title: title || video.title,
         sourceTitle: video.title,
+        sourceVia: video.via || 'youtube',
         subject,
         grade,
         lang,
         warnings,
       });
     } catch (e) {
-      console.error('youtube pipeline failed:', e.code || e.message);
+      console.error('youtube pipeline failed:', e.code || e.message, (e.tried || []).join(','));
       const code = e.code || 'NETWORK';
       job.phase = 'error';
       const known = YT_ERRORS[code];
