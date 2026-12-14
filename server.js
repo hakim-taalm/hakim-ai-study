@@ -527,7 +527,7 @@ const YT_ERRORS = {
   },
   NOT_FOUND: { ar: 'لم أجد هذا الفيديو. تحقق من الرابط.', en: 'That video was not found. Check the link.' },
   BLOCKED: {
-    ar: 'يوتيوب رفض قراءة ترجمة هذا الفيديو من الخادم الآن (تحقق أمني منه). هذا ليس عيبًا في الفيديو. الخيارات: جرّب بعد قليل، أو انسخ النص من «إظهار النص» في يوتيوب والصقه في تاب «لصق نص»، أو ارفع مذكرة الدرس كملف Word أو PDF.',
+    ar: 'تعذر جلب ترجمة الفيديو الآن: يوتيوب يرفض هذا الخادم، ومصادر الترجمة البديلة لم تستجب في هذه اللحظة. هذا ليس عيبًا في الفيديو. جرّب مرة أخرى بعد دقيقة، أو انسخ النص من «إظهار النص» في يوتيوب والصقه في تاب «لصق نص».',
     en: 'YouTube refused to serve captions for this video to the server right now (its own bot check). This is not a fault in the video. Options: try again shortly, copy the transcript from YouTube and paste it in the "Paste text" tab, or upload the lesson notes as Word or PDF.',
   },
   CAPTIONS_FAILED: {
