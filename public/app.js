@@ -847,13 +847,13 @@ function renderQuizQuestion() {
     input = `<div class="options">${(item.options || [])
       .map(
         (opt, i) =>
-          `<button class="option" data-opt="${esc(opt)}"><span class="opt-key">${'أبجد'[i] || i + 1}</span><span>${esc(opt)}</span></button>`
+          `<button class="option" data-opt="${esc(opt)}"><span class="opt-key">${'أبجد'[i] || i + 1}</span><span dir="auto">${esc(opt)}</span></button>`
       )
       .join('')}</div>`;
   } else if (item.type === 'tf') {
     input = `<div class="options">
-      <button class="option" data-opt="true"><span class="opt-key">✓</span><span>${esc(L('صح', 'True'))}</span></button>
-      <button class="option" data-opt="false"><span class="opt-key">✕</span><span>${esc(L('خطأ', 'False'))}</span></button>
+      <button class="option" data-opt="true"><span class="opt-key">✓</span><span dir="auto">${esc(L('صح', 'True'))}</span></button>
+      <button class="option" data-opt="false"><span class="opt-key">✕</span><span dir="auto">${esc(L('خطأ', 'False'))}</span></button>
     </div>`;
   } else if (item.type === 'fill') {
     input = `<div class="answer-area"><textarea id="answerInput" rows="2" placeholder="${esc(L('اكتب الكلمة الناقصة', 'Type the missing word'))}"></textarea></div>`;
@@ -866,7 +866,7 @@ function renderQuizQuestion() {
       <div class="quiz-dots">${dots}</div>
       <span class="q-type">${esc(label)}</span>
     </div>
-    <p class="q-text">${esc(item.question)}</p>
+    <p class="q-text" dir="auto">${esc(item.question)}</p>
     ${input}
     <div id="feedbackArea"></div>
     <div class="quiz-actions">
@@ -989,8 +989,8 @@ function renderFeedback(item, res) {
   $('#feedbackArea').innerHTML = `<div class="feedback ${cls}" dir="auto">
       <strong>${esc(headline)}</strong>
       ${answerLine}
-      ${res.explanation ? `<div>${esc(res.explanation)}</div>` : ''}
-      ${res.feedback ? `<div>${esc(res.feedback)}</div>` : ''}
+      ${res.explanation ? `<div dir="auto">${esc(res.explanation)}</div>` : ''}
+      ${res.feedback ? `<div dir="auto">${esc(res.feedback)}</div>` : ''}
       ${res.page ? `<div class="ref">${esc(L(`المرجع: صفحة ${res.page}`, `Reference: page ${res.page}`))}</div>` : ''}
     </div>`;
 
@@ -1047,13 +1047,13 @@ function showQuizResult() {
           const icon = r.verdict === 'correct' ? '✓' : r.verdict === 'partial' ? '≈' : '✕';
           return `<div class="review-item">
             <div class="ri-head">
-              <span>${esc(r.question)}</span>
+              <span dir="auto">${esc(r.question)}</span>
               <span class="${cls}">${icon}</span>
             </div>
             <div class="ri-body">
-              <div><strong>${esc(L('إجابتك:', 'Your answer:'))}</strong> ${esc(r.given || L('بدون إجابة', 'No answer'))}</div>
-              ${r.verdict === 'correct' ? '' : `<div><strong>${esc(L('الصحيحة:', 'Correct:'))}</strong> ${esc(r.correctAnswer)}</div>`}
-              ${r.explanation ? `<div>${esc(r.explanation)}</div>` : ''}
+              <div dir="auto"><strong>${esc(L('إجابتك:', 'Your answer:'))}</strong> <span dir="auto">${esc(r.given || L('بدون إجابة', 'No answer'))}</span></div>
+              ${r.verdict === 'correct' ? '' : `<div dir="auto"><strong>${esc(L('الصحيحة:', 'Correct:'))}</strong> <span dir="auto">${esc(r.correctAnswer)}</span></div>`}
+              ${r.explanation ? `<div dir="auto">${esc(r.explanation)}</div>` : ''}
               ${r.page ? `<div class="ref">${esc(L(`صفحة ${r.page}`, `page ${r.page}`))}</div>` : ''}
             </div>
           </div>`;
