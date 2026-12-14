@@ -358,3 +358,6 @@ input[type='text']:focus, select:focus { outline: 2px solid rgba(15, 118, 110, 0
 }
 .stale-box strong { display: block; margin-bottom: 0.3em; color: var(--deep-ink); }
 .stale-box p { margin: 0 0 0.8em; color: var(--muted); font-size: 0.92rem; }
+
+/* The hidden attribute must always win over a class display rule. */
+[hidden] { display: none !important; }
