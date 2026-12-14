@@ -32,6 +32,7 @@ const JOB_TTL_MS = 15 * 60 * 1000;
 app.use(express.json({ limit: '24mb' }));
 app.use(
   express.static(path.join(__dirname, 'public'), {
+    index: false,
     extensions: ['html'],
     etag: true,
     maxAge: 0,
@@ -505,7 +506,7 @@ app.post('/api/grade', async (req, res) => {
 
 // The HTML is rendered with a build stamp so a deploy never leaves a browser
 // running yesterday's JavaScript against today's API.
-const BUILD_ID = (process.env.RENDER_GIT_COMMIT || process.env.BUILD_ID || String(Date.now())).slice(0, 12);
+const BUILD_ID = (process.env.RENDER_GIT_COMMIT || process.env.BUILD_ID || String(Date.now())).slice(0, 12) || String(Date.now());
 let indexHtmlCache = null;
 
 app.use(async (req, res) => {
