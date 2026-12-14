@@ -39,6 +39,7 @@ const DICT = {
     urlPh: 'https://…',
     urlFine: 'نجلب الصفحة من الخادم ونستخرج نص المقال فقط، ثم نبني الفهرس من العناوين.',
     ytFine: 'نقرأ ترجمة الفيديو (captions) من يوتيوب. بدون ترجمة لا يمكن بناء الكتاب، ولن نحمّل الصوت.',
+    ytSlow: 'يوتيوب بطيء الآن، نجرّب مصدرًا بديلًا للترجمة…',
     pastePh: 'الصق هنا نص الدرس من الكتاب أو المذكرة… يمكنك لصق صفحة أو عدة صفحات.',
     pasteFine: 'أسرع طريق: النص جاهز فورًا بلا رفع ملف وبلا OCR. الفقرات والعناوين تصبح أقسامًا في الفهرس.',
     titleLabel: 'عنوان الكتاب أو الدرس (اختياري)',
@@ -140,6 +141,7 @@ const DICT = {
     urlPh: 'https://…',
     urlFine: 'The server fetches the page and keeps the article text, then builds the index from its headings.',
     ytFine: 'We read the video captions from YouTube. Without captions no book can be built, and we never download the audio.',
+    ytSlow: 'YouTube is slow right now; trying another caption source…',
     pastePh: 'Paste the lesson text here… a page or several pages is fine.',
     pasteFine: 'The fastest path: ready immediately, no file and no OCR. Paragraphs and headings become sections in the index.',
     titleLabel: 'Book or lesson title (optional)',
@@ -817,7 +819,7 @@ async function startAnalysis(attempt = 1) {
         mode === 'youtube' ? '/api/extract-youtube' : '/api/extract-url',
         { method: 'POST', body: JSON.stringify({ url, title, subject, grade, lang }) },
         () => {
-          $('#procStage').textContent = t('serverWaking');
+          $('#procStage').textContent = mode === 'youtube' ? t('ytSlow') : t('serverWaking');
         }
       );
       $('#procBar').style.width = '55%';
