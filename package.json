@@ -1,0 +1,17 @@
+{
+  "name": "hakim-ai-study",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Hakim AI Study - upload a PDF book, get a lesson index, explanations, Q&A and quizzes grounded in the book.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "multer": "^1.4.5-lts.1"
+  }
+}

@@ -1,0 +1,75 @@
+# Hakim AI Study — MVP
+
+Upload a PDF book, get a lesson index, simple explanations, a chat grounded in the book, and quizzes that are marked instantly.
+
+Arabic RTL first, English supported. No database, no accounts, no payments: everything lives in session memory on the server.
+
+## What it does
+
+1. **Upload** a PDF (up to 32 MB, up to 400 pages), pick the subject, the grade and the explanation language.
+2. **Analysis**: the text layer is extracted with poppler; pages without a text layer are rendered and read with Tesseract OCR (Arabic + English).
+3. **Index**: the AI groups the pages into chapters and lessons with real page ranges. If the AI cannot do it, the book is split into equal lessons and the app says so.
+4. **Lesson actions**:
+   - *Explain to me* — a simple explanation written for the chosen grade, with page references.
+   - *Ask Hakim* — a chat answered only from the book's own pages (BM25 retrieval over the extracted pages), with the source pages shown.
+   - *Quiz me* — multiple choice, true/false, fill in the blank and short answer, marked instantly, with the correct answer, an explanation, the page reference and a final score.
+   - *Lesson summary* — key ideas, definitions, formulas.
+
+## Architecture
+
+```
+browser (public/, vanilla JS, RTL)
+   |
+   |  /api/*  (session cookie, no accounts)
+   v
+Express server (server.js, Node 20, Docker)
+   |-- lib/extract.js   pdftotext / pdftoppm + tesseract OCR
+   |-- lib/text.js      Arabic normalisation + BM25 index
+   |-- lib/structure.js page map -> chapters/lessons (validated, gap-filled)
+   |-- lib/prompts.js   every AI instruction (server-side only)
+   |-- lib/ai.js        AI router: n8n webhook first, direct Gemini fallback
+   |
+   +--> n8n workflow "Hakim AI Study" (webhook -> Gemini -> JSON)   [primary]
+   +--> Gemini API directly, same model and prompts                  [fallback]
+```
+
+The browser never sees an API key. Sessions are held in a `Map` keyed by an
+httpOnly cookie; nothing is written to disk or to any database.
+
+### Why the fallback exists
+
+The n8n instance runs on a free Render plan: it sleeps (roughly 20:00-08:00
+Cairo) and cold-starts in about a minute. The backend probes it, wakes it in the
+background, and answers through the direct path when n8n is asleep so the app
+never looks broken. The footer shows which path answered.
+
+## Environment variables
+
+| Name | Required | Default | Meaning |
+| --- | --- | --- | --- |
+| `GEMINI_API_KEY` | yes | — | Server-side key for the Gemini API |
+| `GEMINI_MODEL` | no | `gemini-3.5-flash-lite` | Model used for every AI action |
+| `N8N_WEBHOOK_URL` | no | — | n8n production webhook URL for the pipeline |
+| `N8N_SECRET` | no | — | Shared secret sent as `x-hakim-secret` |
+| `N8N_HEALTH_URL` | no | — | n8n health endpoint used for the probe |
+| `MAX_PAGES` | no | 400 | Pages processed per upload |
+| `MAX_OCR_PAGES` | no | 40 | Pages OCR'd per upload |
+| `MAX_UPLOAD_MB` | no | 32 | Upload size limit |
+| `SESSION_TTL_MIN` | no | 60 | Idle minutes before a session is dropped |
+| `MAX_SESSIONS` | no | 8 | Books kept in memory at once |
+
+## Local run
+
+```bash
+npm install
+GEMINI_API_KEY=... PORT=8080 node server.js
+```
+
+Requires `poppler-utils` and `tesseract-ocr` (`tesseract-ocr-ara`, `tesseract-ocr-eng`) on the PATH; the Dockerfile installs them.
+
+## Limits of this MVP
+
+- One book per browser session; a refresh usually keeps it, a server restart or sleep loses it.
+- OCR is capped (40 pages) to keep the free 512 MB instance healthy.
+- Nothing is stored, so there is no history, no accounts and no sharing links yet.
+- Retrieval is lexical (BM25) over the extracted pages; there are no embeddings yet.

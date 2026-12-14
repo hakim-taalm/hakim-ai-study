@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Hakim AI Study — ارفع كتابك ودع حكيم يساعدك على فهمه</title>
+<meta name="description" content="ارفع كتاب PDF واحصل على فهرس الدروس، شرح مبسط، أسئلة وأجوبة من الكتاب نفسه، واختبارات تفاعلية مع التصحيح." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/styles.css" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%230B5D4E'/%3E%3Ctext x='50' y='68' font-size='56' text-anchor='middle' fill='%23F2A93B' font-family='serif'%3E%D8%AD%3C/text%3E%3C/svg%3E" />
+</head>
+<body>
+
+<header class="topbar">
+  <a class="brand" href="#" id="brandLink">
+    <span class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 48 48" width="38" height="38" role="img">
+        <circle cx="24" cy="24" r="23" fill="#0B5D4E"/>
+        <circle cx="24" cy="26" r="13" fill="#F6D3B4"/>
+        <path d="M11 15c0-5 6-9 13-9s13 4 13 9v3H11z" fill="#F2A93B"/>
+        <rect x="9" y="17" width="30" height="4" rx="2" fill="#0B5D4E"/>
+        <circle cx="19" cy="26" r="4.4" fill="none" stroke="#0F2E2A" stroke-width="1.8"/>
+        <circle cx="29" cy="26" r="4.4" fill="none" stroke="#0F2E2A" stroke-width="1.8"/>
+        <line x1="23.4" y1="26" x2="24.6" y2="26" stroke="#0F2E2A" stroke-width="1.8"/>
+        <circle cx="19" cy="26" r="1.7" fill="#0F2E2A"/>
+        <circle cx="29" cy="26" r="1.7" fill="#0F2E2A"/>
+        <path d="M20 33c2.4 2 5.6 2 8 0" fill="none" stroke="#0F2E2A" stroke-width="1.8" stroke-linecap="round"/>
+      </svg>
+    </span>
+    <span class="brand-text">
+      <strong>Hakim AI Study</strong>
+      <small data-i18n="brandTag">مساعدك في فهم الكتاب</small>
+    </span>
+  </a>
+  <div class="top-actions">
+    <span class="session-chip" data-i18n="sessionChip" title="لا نحفظ أي بيانات على الخادم">جلسة مؤقتة</span>
+    <button class="ghost-btn" id="newBookBtn" hidden data-i18n="newBook">كتاب جديد</button>
+    <button class="ghost-btn lang-btn" id="langToggle">EN</button>
+  </div>
+</header>
+
+<main id="app">
+
+  <!-- ================= HOME ================= -->
+  <section class="view" id="view-home">
+    <div class="hero">
+      <div class="hero-copy">
+        <span class="eyebrow" data-i18n="eyebrow">تعلّم أذكى مع حكيم</span>
+        <h1 data-i18n="heroTitle">ارفع كتابك ودع حكيم يساعدك على فهمه</h1>
+        <p class="lede" data-i18n="heroLede">حوّل أي كتاب أو مذكرة PDF إلى فهرس دروس، شرح مبسّط، محادثة على محتوى الكتاب، واختبارات تفاعلية تُصحَّح فورًا.</p>
+        <div class="hero-actions">
+          <button class="primary-btn lg" id="startUpload">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span data-i18n="uploadCta">ارفع ملف PDF</span>
+          </button>
+          <span class="no-signup" data-i18n="noSignup">بدون تسجيل · بدون حساب</span>
+        </div>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <div class="mascot">
+          <svg viewBox="0 0 240 240" role="img">
+            <circle cx="120" cy="120" r="112" fill="#E7F5EF"/>
+            <ellipse cx="120" cy="205" rx="70" ry="16" fill="#CFE9DE"/>
+            <path d="M62 196c6-38 28-58 58-58s52 20 58 58z" fill="#0B5D4E"/>
+            <path d="M120 138c-9 0-17 3-23 9l23 22 23-22c-6-6-14-9-23-9z" fill="#FBF8F2"/>
+            <circle cx="120" cy="96" r="42" fill="#F6D3B4"/>
+            <path d="M76 74c0-18 20-30 44-30s44 12 44 30v8H76z" fill="#F2A93B"/>
+            <rect x="70" y="78" width="100" height="10" rx="5" fill="#0B5D4E"/>
+            <circle cx="104" cy="98" r="14" fill="#fff" stroke="#0F2E2A" stroke-width="4"/>
+            <circle cx="136" cy="98" r="14" fill="#fff" stroke="#0F2E2A" stroke-width="4"/>
+            <line x1="118" y1="98" x2="122" y2="98" stroke="#0F2E2A" stroke-width="4"/>
+            <circle cx="104" cy="99" r="5" fill="#0F2E2A"/>
+            <circle cx="136" cy="99" r="5" fill="#0F2E2A"/>
+            <path d="M108 120c4 5 20 5 24 0" fill="none" stroke="#0F2E2A" stroke-width="4" stroke-linecap="round"/>
+            <path d="M84 150h72v34H84z" fill="#FBF8F2" stroke="#0B5D4E" stroke-width="4" rx="4"/>
+            <line x1="120" y1="152" x2="120" y2="182" stroke="#0B5D4E" stroke-width="4"/>
+          </svg>
+        </div>
+      </div>
+    </div>
+
+    <div class="feature-grid">
+      <article class="feature-card">
+        <span class="feature-icon">💡</span>
+        <h3 data-i18n="f1t">اشرح لي</h3>
+        <p data-i18n="f1d">شرح مبسّط يناسب عمر الطالب، مع الإشارة إلى صفحات الكتاب.</p>
+      </article>
+      <article class="feature-card">
+        <span class="feature-icon">💬</span>
+        <h3 data-i18n="f2t">اسأل حكيم</h3>
+        <p data-i18n="f2d">محادثة على محتوى الدرس، والإجابة من الكتاب نفسه بأرقام الصفحات.</p>
+      </article>
+      <article class="feature-card">
+        <span class="feature-icon">📝</span>
+        <h3 data-i18n="f3t">اختبرني</h3>
+        <p data-i18n="f3d">اختيار من متعدد، صح وخطأ، أكمل، وأسئلة قصيرة مع تصحيح فوري.</p>
+      </article>
+      <article class="feature-card">
+        <span class="feature-icon">📌</span>
+        <h3 data-i18n="f4t">ملخص الدرس</h3>
+        <p data-i18n="f4d">أهم الأفكار والتعريفات والقوانين في صفحة واحدة للمراجعة.</p>
+      </article>
+    </div>
+
+    <div class="notice-card">
+      <div>
+        <h4 data-i18n="noticeTitle">ملاحظة مهمة عن الخصوصية</h4>
+        <p data-i18n="noticeBody">ملفك ومحتواه يبقيان في ذاكرة الجلسة فقط، ولا يُحفظان في أي قاعدة بيانات ولا يُربطان بأي حساب. تحديث الصفحة أو نوم الخادم قد يفقد التقدم، لذا ابدأ برفع الملف مرة أخرى عند الحاجة.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= UPLOAD ================= -->
+  <section class="view" id="view-upload" hidden>
+    <div class="steps">
+      <span class="step active" data-i18n="step1">رفع الملف</span>
+      <span class="step" data-i18n="step2">التحليل</span>
+      <span class="step" data-i18n="step3">الفهرس</span>
+      <span class="step" data-i18n="step4">المذاكرة</span>
+    </div>
+    <div class="card upload-card">
+      <h2 data-i18n="uploadTitle">ارفع كتابك</h2>
+      <p class="muted" data-i18n="uploadSub">اختر ملف PDF من جهازك، وحدد المادة والصف ولغة الشرح.</p>
+
+      <label class="dropzone" id="dropzone" for="fileInput">
+        <input type="file" id="fileInput" accept="application/pdf,.pdf" hidden />
+        <span class="dz-icon">📄</span>
+        <span class="dz-title" id="dzTitle" data-i18n="dropTitle">اسحب الملف هنا أو اضغط للاختيار</span>
+        <span class="dz-hint" data-i18n="dropHint">PDF فقط · حتى 32 ميجابايت · 400 صفحة</span>
+      </label>
+
+      <div class="form-grid">
+        <div class="field">
+          <label for="subjectInput" data-i18n="subjectLabel">اسم المادة</label>
+          <input id="subjectInput" type="text" maxlength="80" data-i18n-ph="subjectPh" placeholder="مثال: العلوم" />
+        </div>
+        <div class="field">
+          <label for="gradeSelect" data-i18n="gradeLabel">الصف الدراسي</label>
+          <select id="gradeSelect"></select>
+        </div>
+      </div>
+
+      <div class="field">
+        <label data-i18n="langLabel">لغة الشرح</label>
+        <div class="segmented" id="langChoice">
+          <button type="button" class="seg active" data-value="ar" data-i18n="langAr">العربية</button>
+          <button type="button" class="seg" data-value="en" data-i18n="langEn">English</button>
+        </div>
+      </div>
+
+      <div class="form-footer">
+        <button class="primary-btn" id="analyzeBtn" disabled data-i18n="analyzeBtn">ابدأ التحليل</button>
+        <button class="ghost-btn" id="backHome" data-i18n="back">رجوع</button>
+      </div>
+      <p class="fineprint" data-i18n="uploadFine">لا يُحفظ الملف بعد المعالجة: نستخرج النص ونحتفظ به في ذاكرة الجلسة فقط.</p>
+    </div>
+  </section>
+
+  <!-- ================= PROCESSING ================= -->
+  <section class="view" id="view-processing" hidden>
+    <div class="steps">
+      <span class="step done" data-i18n="step1">رفع الملف</span>
+      <span class="step active" data-i18n="step2">التحليل</span>
+      <span class="step" data-i18n="step3">الفهرس</span>
+      <span class="step" data-i18n="step4">المذاكرة</span>
+    </div>
+    <div class="card processing-card">
+      <div class="spinner" id="procSpinner" aria-hidden="true"></div>
+      <h2 id="procTitle" data-i18n="procTitle">جارٍ تحليل الكتاب…</h2>
+      <p class="muted" id="procStage">—</p>
+      <div class="progress"><span id="procBar" style="width:5%"></span></div>
+      <p class="fineprint" id="procHint" data-i18n="procHint">الكتب المصورة تحتاج وقتًا أطول لأننا نحوّل الصفحات إلى نص (OCR).</p>
+      <div class="error-box" id="procError" hidden>
+        <strong data-i18n="errTitle">تعذر إكمال التحليل</strong>
+        <p id="procErrorMsg"></p>
+        <button class="primary-btn" id="retryUpload" data-i18n="retry">جرّب ملفًا آخر</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= INDEX ================= -->
+  <section class="view" id="view-index" hidden>
+    <div class="steps">
+      <span class="step done" data-i18n="step1">رفع الملف</span>
+      <span class="step done" data-i18n="step2">التحليل</span>
+      <span class="step active" data-i18n="step3">الفهرس</span>
+      <span class="step" data-i18n="step4">المذاكرة</span>
+    </div>
+    <div class="card book-card">
+      <div class="book-head">
+        <div>
+          <h2 id="bookTitle">—</h2>
+          <p class="muted" id="bookMeta">—</p>
+        </div>
+        <div class="book-badges" id="bookBadges"></div>
+      </div>
+      <div id="bookWarnings"></div>
+    </div>
+    <h3 class="section-title" data-i18n="indexTitle">فهرس الكتاب</h3>
+    <div id="chapterList" class="chapter-list"></div>
+  </section>
+
+  <!-- ================= LESSON ================= -->
+  <section class="view" id="view-lesson" hidden>
+    <div class="steps">
+      <span class="step done" data-i18n="step1">رفع الملف</span>
+      <span class="step done" data-i18n="step2">التحليل</span>
+      <span class="step done" data-i18n="step3">الفهرس</span>
+      <span class="step active" data-i18n="step4">المذاكرة</span>
+    </div>
+    <button class="link-btn" id="backToIndex">→ <span data-i18n="backToIndex">رجوع إلى الفهرس</span></button>
+    <div class="card lesson-card">
+      <p class="eyebrow" id="lessonChapter">—</p>
+      <h2 id="lessonTitle">—</h2>
+      <p class="muted" id="lessonMeta">—</p>
+    </div>
+    <div class="action-grid" id="actionGrid">
+      <button class="action-tile" data-action="explain">
+        <span class="at-icon">💡</span>
+        <strong data-i18n="aExplain">اشرح لي</strong>
+        <small data-i18n="aExplainD">شرح مبسّط يناسب عمرك</small>
+      </button>
+      <button class="action-tile" data-action="ask">
+        <span class="at-icon">💬</span>
+        <strong data-i18n="aAsk">اسأل حكيم</strong>
+        <small data-i18n="aAskD">محادثة على محتوى الدرس</small>
+      </button>
+      <button class="action-tile" data-action="quiz">
+        <span class="at-icon">📝</span>
+        <strong data-i18n="aQuiz">اختبرني</strong>
+        <small data-i18n="aQuizD">أسئلة وتصحيح فوري</small>
+      </button>
+      <button class="action-tile" data-action="summary">
+        <span class="at-icon">📌</span>
+        <strong data-i18n="aSummary">ملخص الدرس</strong>
+        <small data-i18n="aSummaryD">أهم المعلومات والقوانين</small>
+      </button>
+    </div>
+    <details class="lesson-text">
+      <summary data-i18n="showText">عرض نص الدرس من الكتاب</summary>
+      <pre id="lessonTextBody"></pre>
+    </details>
+  </section>
+
+  <!-- ================= PANEL (explain / ask / quiz / summary) ================= -->
+  <section class="view" id="view-panel" hidden>
+    <button class="link-btn" id="backToLesson">→ <span data-i18n="backToLesson">رجوع إلى الدرس</span></button>
+    <div class="card panel-card">
+      <div class="panel-head">
+        <div>
+          <p class="eyebrow" id="panelKicker">—</p>
+          <h2 id="panelTitle">—</h2>
+        </div>
+        <div class="panel-tools" id="panelTools"></div>
+      </div>
+      <div id="panelBody"></div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <span>Hakim AI Study</span>
+  <span class="dot">·</span>
+  <span data-i18n="footerNote">نسخة MVP: لا قاعدة بيانات، لا حسابات، جلسة مؤقتة.</span>
+  <span class="dot">·</span>
+  <span id="engineNote" class="engine-note"></span>
+</footer>
+
+<div class="toast" id="toast" hidden></div>
+<script src="/app.js"></script>
+</body>
+</html>
