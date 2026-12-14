@@ -13,9 +13,9 @@ const DICT = {
     uploadCta: 'ابدأ الآن',
     noSignup: 'بدون تسجيل · بدون حساب',
     f1t: 'اشرح لي',
-    f1d: 'شرح مبسّط يناسب عمر الطالب، مع الإشارة إلى صفحات الكتاب.',
+    f1d: 'شرح مبسّط يناسب عمر الطالب، مع الإشارة إلى موضع المعلومة في الكتاب.',
     f2t: 'اسأل حكيم',
-    f2d: 'محادثة على محتوى الدرس، والإجابة من الكتاب نفسه بأرقام الصفحات.',
+    f2d: 'محادثة على محتوى الدرس، والإجابة من الكتاب نفسه مع تحديد الموضع.',
     f3t: 'اختبرني',
     f3d: 'اختيار من متعدد، صح وخطأ، أكمل، وأسئلة قصيرة مع تصحيح فوري.',
     f4t: 'ملخص الدرس',
@@ -74,9 +74,14 @@ const DICT = {
     langEn: 'English',
     analyzeBtn: 'ابدأ التحليل',
     back: 'رجوع',
-    uploadFine: 'لا يُحفظ الملف على الخادم: نستخرج النص ونعيده إلى صفحتك، ويبقى هنا فقط.',
+    uploadFine: 'لا نحفظ ما تضيفه على الخادم: النص يعود إلى صفحتك ويبقى هنا فقط.',
     procTitle: 'جارٍ تحليل الكتاب…',
     procHint: 'الكتب المصورة تحتاج وقتًا أطول لأننا نحوّل الصفحات إلى نص (OCR).',
+    hintText: 'النص يُجهَّز فورًا، والفهرس يُبنى من العناوين والفقرات.',
+    hintWeb: 'نجلب الصفحة من الخادم ونستخرج نص المقال فقط.',
+    hintYt: 'نقرأ ترجمة الفيديو من يوتيوب.',
+    hintFile: 'نقرأ الملف على الخادم ثم نبني الفهرس من العناوين.',
+    hintPdf: 'الصفحات المصورة تحتاج تحويلًا إلى نص (OCR)، وقد يستغرق التحليل دقائق.',
     errTitle: 'تعذر إكمال التحليل',
     retry: 'جرّب ملفًا آخر',
     retryUrl: 'رجوع وتغيير الرابط',
@@ -109,9 +114,9 @@ const DICT = {
     uploadCta: 'Start now',
     noSignup: 'No sign-up · No account',
     f1t: 'Explain to me',
-    f1d: 'A simple explanation that fits the student age, with page references.',
+    f1d: 'A simple explanation that fits the student age, with references to where it is in the book.',
     f2t: 'Ask Hakim',
-    f2d: 'A chat about the lesson, answered from the book itself with page numbers.',
+    f2d: 'A chat about the lesson, answered from the book itself with the place it came from.',
     f3t: 'Quiz me',
     f3d: 'Multiple choice, true/false, fill-in and short answers, marked instantly.',
     f4t: 'Lesson summary',
@@ -170,9 +175,14 @@ const DICT = {
     langEn: 'English',
     analyzeBtn: 'Start analysis',
     back: 'Back',
-    uploadFine: 'The file is not kept on the server: the text comes back to your page and stays there.',
+    uploadFine: 'Nothing you add is kept on the server: the text comes back to your page and stays there.',
     procTitle: 'Analysing the book…',
     procHint: 'Scanned books take longer because pages are turned into text with OCR.',
+    hintText: 'The text is prepared immediately; the index is built from its headings and paragraphs.',
+    hintWeb: 'The server fetches the page and keeps only the article text.',
+    hintYt: 'We read the video captions from YouTube.',
+    hintFile: 'The file is read on the server, then the index is built from its headings.',
+    hintPdf: 'Scanned pages need OCR, so analysis can take a few minutes.',
     errTitle: 'Analysis could not finish',
     retry: 'Try another file',
     retryUrl: 'Back and change the link',
@@ -751,7 +761,12 @@ async function startAnalysis(attempt = 1) {
     $('#procError').hidden = true;
     $('#procTitle').textContent = t('procTitle');
     const hint = $('#procHint');
-    if (hint) hint.hidden = false;
+    if (hint) {
+      hint.hidden = false;
+      const hintKey =
+        mode === 'text' ? 'hintText' : mode === 'web' ? 'hintWeb' : mode === 'youtube' ? 'hintYt' : mode === 'pdf' ? 'hintPdf' : 'hintFile';
+      hint.textContent = t(hintKey);
+    }
     const alt = $('#pasteInstead');
     if (alt) alt.hidden = true;
     $('#procBar').style.width = '4%';

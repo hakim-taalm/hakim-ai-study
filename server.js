@@ -714,20 +714,28 @@ app.post('/api/ask', async (req, res) => {
   const lessonPages = [];
   for (let p = start; p <= end; p++) lessonPages.push(p);
 
-  const index = new BookIndex(pages);
-  const hits = index.search(question, { k: 5, boostPages: lessonPages });
+  // Stay inside the lesson the student chose. In a 76-section web book a
+  // whole-book search drifts into other chapters and the answer stops matching
+  // what is on screen.
+  const lessonSet = new Set(lessonPages);
+  const lessonSegments = pages.filter((p) => lessonSet.has(p.n) && p.text);
+  const index = new BookIndex(lessonSegments);
+  const hits = index.search(question, { k: 5 });
+
   const byPage = new Map(pages.map((p) => [p.n, p]));
   const contextPages = [];
   const seen = new Set();
   const addPage = (n) => {
-    if (seen.has(n)) return;
+    if (seen.has(n) || !lessonSet.has(n)) return;
     const page = byPage.get(n);
     if (!page || !page.text) return;
     seen.add(n);
-    contextPages.push({ n, text: page.text.slice(0, 2200) });
+    contextPages.push({ n, text: page.text.slice(0, 2200), label: page.label });
   };
   hits.forEach((h) => addPage(h.page));
-  lessonPages.slice(0, 4).forEach(addPage);
+  // Always give the model the opening of the lesson, so a short lesson is
+  // answered from its own text even when no keyword matches.
+  lessonSegments.slice(0, 4).forEach((p) => addPage(p.n));
   contextPages.sort((a, b) => a.n - b.n);
   const selected = contextPages.slice(0, 6);
 
@@ -735,8 +743,8 @@ app.post('/api/ask', async (req, res) => {
     return res.json({
       answer: msg(
         meta.lang,
-        'لم أجد في صفحات هذا الكتاب نصًا يتعلق بسؤالك. جرّب صياغة أخرى أو اختر درسًا آخر.',
-        'I could not find anything in this book related to your question. Try rephrasing it or pick another lesson.'
+        'هذا الدرس لا يحتوي على نص كافٍ للإجابة. جرّب درسًا آخر أو أعد رفع الكتاب.',
+        'This lesson does not have enough text to answer. Try another lesson or add the book again.'
       ),
       sources: [],
       engine: null,
