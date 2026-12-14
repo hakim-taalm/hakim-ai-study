@@ -173,7 +173,7 @@ function mdToHtml(markdown) {
 
   const flushParagraph = () => {
     if (paragraph.length) {
-      out.push(`<p>${inlineMd(paragraph.join(' '))}</p>`);
+      out.push(`<p dir="auto">${inlineMd(paragraph.join(' '))}</p>`);
       paragraph = [];
     }
   };
@@ -212,7 +212,7 @@ function mdToHtml(markdown) {
       flushParagraph();
       closeList();
       const level = Math.min(3, heading[1].length + 1);
-      out.push(`<h${level}>${inlineMd(heading[2])}</h${level}>`);
+      out.push(`<h${level} dir="auto">${inlineMd(heading[2])}</h${level}>`);
       continue;
     }
     if (/^([-*•])\s+/.test(line)) {
@@ -222,7 +222,7 @@ function mdToHtml(markdown) {
         out.push('<ul>');
         listType = 'ul';
       }
-      out.push(`<li>${inlineMd(line.replace(/^([-*•])\s+/, ''))}</li>`);
+      out.push(`<li dir="auto">${inlineMd(line.replace(/^([-*•])\s+/, ''))}</li>`);
       continue;
     }
     const ordered = line.match(/^(\d+)[.)]\s+(.*)$/);
@@ -233,13 +233,13 @@ function mdToHtml(markdown) {
         out.push('<ol>');
         listType = 'ol';
       }
-      out.push(`<li>${inlineMd(ordered[2])}</li>`);
+      out.push(`<li dir="auto">${inlineMd(ordered[2])}</li>`);
       continue;
     }
     if (/^>\s?/.test(line)) {
       flushParagraph();
       closeList();
-      out.push(`<blockquote>${inlineMd(line.replace(/^>\s?/, ''))}</blockquote>`);
+      out.push(`<blockquote dir="auto">${inlineMd(line.replace(/^>\s?/, ''))}</blockquote>`);
       continue;
     }
     if (/^(-{3,}|\*{3,})$/.test(line.trim())) {
@@ -305,12 +305,16 @@ async function api(path, options = {}, onSlow) {
     }
     if (!res.ok) {
       const stale = payload && payload.code === 'route_not_found';
+      const gone = payload && payload.code === 'JOB_GONE';
       const err = new Error(
         stale
           ? L('تم تحديث التطبيق. نحتاج إعادة تحميل الصفحة مرة واحدة للمتابعة.', 'The app was updated. One reload is needed to continue.')
+          : gone
+          ? L('انتهت صلاحية التحليل، ارفع الملف مرة أخرى.', 'That analysis has expired. Please upload the file again.')
           : (payload && payload.error) || L('تعذر إكمال الطلب. حاول مرة أخرى.', 'The request could not be completed. Please try again.')
       );
       err.status = res.status;
+      err.code = (payload && payload.code) || null;
       err.staleClient = Boolean(stale);
       err.slow = Date.now() - started > 4000;
       if (stale) handleStaleClient();
@@ -534,6 +538,7 @@ async function startAnalysis(attempt = 1) {
 
 function pollJob(jobId, file, attempt) {
   clearInterval(pollTimer);
+  let sawReady = false;
   pollTimer = setInterval(async () => {
     try {
       const job = await api(`/api/jobs/${jobId}`, {}, () => {
@@ -541,6 +546,7 @@ function pollJob(jobId, file, attempt) {
       });
       if (job.phase === 'ready') {
         clearInterval(pollTimer);
+        sawReady = true;
         $('#procBar').style.width = '100%';
         state.book = job.book;
         renderIndex();
@@ -556,6 +562,7 @@ function pollJob(jobId, file, attempt) {
       $('#procStage').textContent = job.message || '';
     } catch (err) {
       clearInterval(pollTimer);
+      if (sawReady) return;
       if (err.status === 404 && attempt < 3) {
         // The server restarted mid-extraction. The file is still here, so just
         // run it again instead of asking the user to start over.
@@ -564,7 +571,11 @@ function pollJob(jobId, file, attempt) {
         startAnalysis(attempt + 1);
         return;
       }
-      showProcessingError(err.message);
+      showProcessingError(
+        err.status === 404
+          ? L('انتهت صلاحية التحليل على الخادم، ارفع الملف مرة أخرى وسيبدأ من جديد.', 'The analysis expired on the server. Upload the file again to restart it.')
+          : err.message
+      );
     }
   }, 1500);
 }
@@ -684,7 +695,7 @@ async function runExplain(simpler = false) {
       }
     );
     setEngine(res.engine);
-    $('#panelBody').innerHTML = `<div class="md">${mdToHtml(res.markdown)}</div>`;
+    $('#panelBody').innerHTML = `<div class="md" dir="auto">${mdToHtml(res.markdown)}</div>`;
   } catch (err) {
     $('#panelBody').innerHTML = `<div class="error-box"><strong>${esc(t('errTitle'))}</strong><p>${esc(err.message)}</p></div>`;
   }
@@ -700,7 +711,7 @@ async function runSummary() {
       if (el) el.textContent = t('serverWaking');
     });
     setEngine(res.engine);
-    $('#panelBody').innerHTML = `<div class="md">${mdToHtml(res.markdown)}</div>`;
+    $('#panelBody').innerHTML = `<div class="md" dir="auto">${mdToHtml(res.markdown)}</div>`;
   } catch (err) {
     $('#panelBody').innerHTML = `<div class="error-box"><strong>${esc(t('errTitle'))}</strong><p>${esc(err.message)}</p></div>`;
   }
@@ -732,8 +743,8 @@ function runAsk() {
     log.innerHTML = state.chat
       .map((m) =>
         m.role === 'user'
-          ? `<div class="bubble user">${esc(m.content)}</div>`
-          : `<div class="bubble hakim"><div class="md">${mdToHtml(m.content)}</div>${
+          ? `<div class="bubble user" dir="auto">${esc(m.content)}</div>`
+          : `<div class="bubble hakim"><div class="md" dir="auto">${mdToHtml(m.content)}</div>${
               m.sources && m.sources.length
                 ? `<div class="bubble-sources">${m.sources
                     .map((p) => `<span class="src-chip">${L('ص', 'p.')} ${esc(p)}</span>`)
@@ -975,7 +986,7 @@ function renderFeedback(item, res) {
   const answerLine =
     res.verdict === 'correct' ? '' : `<div><strong>${esc(L('الإجابة الصحيحة:', 'Correct answer:'))}</strong> ${esc(res.correctAnswer || '')}</div>`;
 
-  $('#feedbackArea').innerHTML = `<div class="feedback ${cls}">
+  $('#feedbackArea').innerHTML = `<div class="feedback ${cls}" dir="auto">
       <strong>${esc(headline)}</strong>
       ${answerLine}
       ${res.explanation ? `<div>${esc(res.explanation)}</div>` : ''}

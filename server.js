@@ -28,6 +28,9 @@ const MAX_PAGES = Number(process.env.MAX_PAGES) || 400;
 const MAX_OCR_PAGES = Number(process.env.MAX_OCR_PAGES) || 25;
 const MAX_UPLOAD_MB = Number(process.env.MAX_UPLOAD_MB) || 32;
 const JOB_TTL_MS = 15 * 60 * 1000;
+// A finished analysis stays readable for this long so a repeated poll, a slow
+// network or a back/forward can never turn a success into a 404.
+const READY_TTL_MS = 10 * 60 * 1000;
 
 app.use(express.json({ limit: '24mb' }));
 app.use(
@@ -53,6 +56,7 @@ function newJob() {
     message: '',
     error: null,
     book: null,
+    readyAt: null,
   };
   jobs.set(job.id, job);
   return job;
@@ -61,7 +65,11 @@ function newJob() {
 setInterval(() => {
   const now = Date.now();
   for (const [id, job] of jobs) {
-    if (now - job.createdAt > JOB_TTL_MS) jobs.delete(id);
+    if (job.phase === 'ready') {
+      if (job.readyAt && now - job.readyAt > READY_TTL_MS) jobs.delete(id);
+    } else if (now - job.createdAt > JOB_TTL_MS) {
+      jobs.delete(id);
+    }
   }
 }, 60 * 1000).unref();
 
@@ -268,11 +276,15 @@ app.post('/api/extract', (req, res) => {
 
 app.get('/api/jobs/:id', (req, res) => {
   const job = jobs.get(req.params.id);
-  if (!job) return bad(res, 404, 'JOB_GONE');
+  if (!job) {
+    res.status(404).json({ error: 'انتهت صلاحية التحليل، ارفع الملف مرة أخرى.', code: 'JOB_GONE' });
+    return;
+  }
   if (job.phase === 'ready') {
-    const book = job.book;
-    jobs.delete(job.id);
-    return res.json({ phase: 'ready', progress: 100, message: job.message, book });
+    // Idempotent: the book is handed out as often as the browser asks. Expiry
+    // happens later on the sweeper's clock, never on a read.
+    if (!job.readyAt) job.readyAt = Date.now();
+    return res.json({ phase: 'ready', progress: 100, message: job.message, book: job.book });
   }
   res.json({ phase: job.phase, progress: job.progress, message: job.message, error: job.error });
 });

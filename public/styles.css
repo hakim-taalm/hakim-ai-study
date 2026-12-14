@@ -153,7 +153,7 @@ a { color: var(--deep); }
 .dropzone:hover, .dropzone.drag { border-color: var(--deep-2); background: var(--mint); }
 .dropzone.has-file { border-style: solid; border-color: var(--deep-2); background: var(--mint); }
 .dz-icon { font-size: 1.8rem; }
-.dz-title { font-weight: 700; }
+.dz-title { font-weight: 700; unicode-bidi: plaintext; }
 .dz-hint { color: var(--muted); font-size: 0.85rem; }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 .field { display: flex; flex-direction: column; gap: 0.35rem; margin-bottom: 0.4rem; }
