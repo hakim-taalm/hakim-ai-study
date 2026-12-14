@@ -79,6 +79,9 @@ const DICT = {
     procHint: 'الكتب المصورة تحتاج وقتًا أطول لأننا نحوّل الصفحات إلى نص (OCR).',
     errTitle: 'تعذر إكمال التحليل',
     retry: 'جرّب ملفًا آخر',
+    retryUrl: 'رجوع وتغيير الرابط',
+    pasteInstead: 'الصق النص بدلًا من الفيديو',
+    pasteHint: 'انسخ النص من «إظهار النص» في يوتيوب والصقه هنا. الرابط محفوظ كالمصدر.',
     indexTitle: 'فهرس الكتاب',
     backToIndex: 'رجوع إلى الفهرس',
     aExplain: 'اشرح لي',
@@ -172,6 +175,9 @@ const DICT = {
     procHint: 'Scanned books take longer because pages are turned into text with OCR.',
     errTitle: 'Analysis could not finish',
     retry: 'Try another file',
+    retryUrl: 'Back and change the link',
+    pasteInstead: 'Paste the text instead',
+    pasteHint: 'Copy the transcript from YouTube and paste it here. The link is kept as the source.',
     indexTitle: 'Book index',
     backToIndex: 'Back to the index',
     aExplain: 'Explain to me',
@@ -555,6 +561,7 @@ function updateAnalyzeState() {
   const btn = $('#analyzeBtn');
   if (!btn) return;
   const mode = currentMode();
+  state.failedMode = mode;
   if (mode === 'text') {
     const text = ($('#textInput').value || '').trim();
     btn.disabled = text.replace(/[^\p{L}\p{N}]/gu, '').length < 80;
@@ -743,9 +750,14 @@ async function startAnalysis(attempt = 1) {
     $('#procSpinner').hidden = false;
     $('#procError').hidden = true;
     $('#procTitle').textContent = t('procTitle');
+    const hint = $('#procHint');
+    if (hint) hint.hidden = false;
+    const alt = $('#pasteInstead');
+    if (alt) alt.hidden = true;
     $('#procBar').style.width = '4%';
   };
 
+  state.failedMode = mode;
   if (mode === 'text') {
     const text = ($('#textInput').value || '').trim();
     if (text.replace(/[^\p{L}\p{N}]/gu, '').length < 80) {
@@ -775,6 +787,8 @@ async function startAnalysis(attempt = 1) {
 
   if (mode === 'web' || mode === 'youtube') {
     const url = ($('#urlInput').value || '').trim();
+    state.failedMode = mode;
+    state.failedUrl = url;
     if (url.length < 8) {
       toast(t('urlNeeded'));
       return;
@@ -884,6 +898,14 @@ function showProcessingError(message) {
   $('#procError').hidden = false;
   $('#procErrorMsg').textContent = message;
   $('#procBar').style.width = '0%';
+  const hint = $('#procHint');
+  if (hint) hint.hidden = true;
+  // A YouTube failure leaves her with nothing to do here unless the paste path
+  // is one tap away, with the link already recorded as the source.
+  const alt = $('#pasteInstead');
+  const retry = $('#retryUpload');
+  if (alt) alt.hidden = state.failedMode !== 'youtube';
+  if (retry) retry.textContent = state.failedMode === 'youtube' || state.failedMode === 'web' ? t('retryUrl') : t('retry');
 }
 
 /* ===== Index ===== */
@@ -1393,6 +1415,18 @@ function wire() {
     applyLang();
   });
   $('#backHome').addEventListener('click', () => show('home'));
+  $('#pasteInstead').addEventListener('click', () => {
+    show('upload');
+    initUploadForm();
+    setMode('text');
+    const title = $('#titleInput');
+    if (title) title.value = state.failedUrl || '';
+    const hint = $('#procHint');
+    if (hint) hint.hidden = false;
+    toast(t('pasteHint'), 8000);
+    const ta = $('#textInput');
+    if (ta) ta.focus();
+  });
   $('#retryUpload').addEventListener('click', () => {
     show('upload');
     initUploadForm();

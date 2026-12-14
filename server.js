@@ -18,7 +18,7 @@ const crypto = require('crypto');
 const { extractBook } = require('./lib/extract');
 const { extractOffice, textSections, toSegments } = require('./lib/office');
 const { fetchPage } = require('./lib/web');
-const { readVideo } = require('./lib/youtube');
+const { readVideo, probeVideo } = require('./lib/youtube');
 const units = require('./lib/units');
 const { BookIndex, normalize, tokenize } = require('./lib/text');
 const { buildPageMap, normalizeAiIndex, heuristicIndex } = require('./lib/structure');
@@ -625,6 +625,15 @@ app.post('/api/extract-text', (req, res) => {
       job.message = msg(lang, 'تعذر تجهيز النص.', 'Could not prepare the text.');
     }
   });
+});
+
+// Which caption routes reach YouTube from this host. Read-only, for diagnosis.
+app.get('/api/youtube-probe', async (req, res) => {
+  try {
+    res.json(await probeVideo(String(req.query.url || '')));
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
 });
 
 app.get('/api/jobs/:id', (req, res) => {
