@@ -503,9 +503,23 @@ app.post('/api/grade', async (req, res) => {
   }
 });
 
-app.use((req, res) => {
+// The HTML is rendered with a build stamp so a deploy never leaves a browser
+// running yesterday's JavaScript against today's API.
+const BUILD_ID = (process.env.RENDER_GIT_COMMIT || process.env.BUILD_ID || String(Date.now())).slice(0, 12);
+let indexHtmlCache = null;
+
+app.use(async (req, res) => {
   if (req.path.startsWith('/api/')) return bad(res, 404, 'المسار غير موجود.');
-  res.sendFile(path.join(__dirname, 'public', 'index.html'));
+  try {
+    if (!indexHtmlCache) {
+      const raw = await fs.readFile(path.join(__dirname, 'public', 'index.html'), 'utf8');
+      indexHtmlCache = raw.replace(/__BUILD__/g, BUILD_ID);
+    }
+    res.setHeader('Cache-Control', 'no-cache');
+    res.type('html').send(indexHtmlCache);
+  } catch (e) {
+    res.status(500).send('index.html missing');
+  }
 });
 
 app.listen(PORT, () => {
