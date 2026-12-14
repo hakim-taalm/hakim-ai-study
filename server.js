@@ -25,7 +25,7 @@ const app = express();
 const PORT = process.env.PORT || 8080;
 
 const MAX_PAGES = Number(process.env.MAX_PAGES) || 400;
-const MAX_OCR_PAGES = Number(process.env.MAX_OCR_PAGES) || 40;
+const MAX_OCR_PAGES = Number(process.env.MAX_OCR_PAGES) || 25;
 const MAX_UPLOAD_MB = Number(process.env.MAX_UPLOAD_MB) || 32;
 const JOB_TTL_MS = 15 * 60 * 1000;
 
@@ -188,6 +188,7 @@ app.post('/api/extract', (req, res) => {
       const extracted = await extractBook(filePath, {
         maxPages: MAX_PAGES,
         maxOcrPages: MAX_OCR_PAGES,
+        lang,
         onProgress: (p) => setProgress(p.progress, p.message),
       });
       await fs.unlink(filePath).catch(() => {});
