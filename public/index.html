@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Hakim AI Study — ارفع كتابك ودع حكيم يساعدك على فهمه</title>
+<title>Hakim AI Study — الصق درسك أو ارفع كتابك ودع حكيم يساعدك على فهمه</title>
 <meta name="description" content="ارفع كتاب PDF واحصل على فهرس الدروس، شرح مبسط، أسئلة وأجوبة من الكتاب نفسه، واختبارات تفاعلية مع التصحيح." />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -49,12 +49,12 @@
     <div class="hero">
       <div class="hero-copy">
         <span class="eyebrow" data-i18n="eyebrow">تعلّم أذكى مع حكيم</span>
-        <h1 data-i18n="heroTitle">ارفع كتابك ودع حكيم يساعدك على فهمه</h1>
-        <p class="lede" data-i18n="heroLede">حوّل أي كتاب أو مذكرة PDF إلى فهرس دروس، شرح مبسّط، محادثة على محتوى الكتاب، واختبارات تفاعلية تُصحَّح فورًا.</p>
+        <h1 data-i18n="heroTitle">الصق درسك أو ارفع كتابك ودع حكيم يساعدك على فهمه</h1>
+        <p class="lede" data-i18n="heroLede">حوّل نصًا ملصقًا أو ملف Word أو PowerPoint أو PDF إلى فهرس دروس، شرح مبسّط، محادثة على محتوى الكتاب، واختبارات تفاعلية تُصحَّح فورًا.</p>
         <div class="hero-actions">
           <button class="primary-btn lg" id="startUpload">
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span data-i18n="uploadCta">ارفع ملف PDF</span>
+            <span data-i18n="uploadCta">ابدأ الآن</span>
           </button>
           <span class="no-signup" data-i18n="noSignup">بدون تسجيل · بدون حساب</span>
         </div>
@@ -122,15 +122,29 @@
       <span class="step" data-i18n="step4">المذاكرة</span>
     </div>
     <div class="card upload-card">
-      <h2 data-i18n="uploadTitle">ارفع كتابك</h2>
-      <p class="muted" data-i18n="uploadSub">اختر ملف PDF من جهازك، وحدد المادة والصف ولغة الشرح.</p>
+      <h2 data-i18n="uploadTitle">ارفع كتابك أو الصق النص</h2>
+      <p class="muted" data-i18n="uploadSub">الصق نص الدرس، أو ارفع ملف Word أو PowerPoint أو PDF، ثم حدد المادة والصف ولغة الشرح.</p>
 
-      <label class="dropzone" id="dropzone" for="fileInput">
-        <input type="file" id="fileInput" accept="application/pdf,.pdf" hidden />
-        <span class="dz-icon">📄</span>
-        <span class="dz-title" id="dzTitle" data-i18n="dropTitle">اسحب الملف هنا أو اضغط للاختيار</span>
-        <span class="dz-hint" data-i18n="dropHint">PDF فقط · حتى 32 ميجابايت · 400 صفحة</span>
-      </label>
+      <div class="input-tabs" id="inputTabs" role="tablist">
+        <button type="button" class="itab active" data-mode="text" data-i18n="tabText">لصق نص</button>
+        <button type="button" class="itab" data-mode="docx" data-i18n="tabDocx">ملف Word</button>
+        <button type="button" class="itab" data-mode="pptx" data-i18n="tabPptx">PowerPoint</button>
+        <button type="button" class="itab" data-mode="pdf" data-i18n="tabPdf">PDF (أبطأ)</button>
+      </div>
+
+      <div class="input-pane" id="paneText">
+        <textarea id="textInput" rows="10" maxlength="200000" dir="auto" data-i18n-ph="pastePh" placeholder="الصق هنا نص الدرس من الكتاب أو المذكرة… يمكنك لصق صفحة أو عدة صفحات."></textarea>
+        <p class="fineprint" data-i18n="pasteFine">أسرع طريق: النص جاهز فورًا بلا رفع ملف وبلا OCR. الفقرات والعناوين تصبح أقسامًا في الفهرس.</p>
+      </div>
+
+      <div class="input-pane" id="paneFile" hidden>
+        <label class="dropzone" id="dropzone" for="fileInput">
+          <input type="file" id="fileInput" accept=".docx" hidden />
+          <span class="dz-icon" id="dzIcon">📄</span>
+          <span class="dz-title" id="dzTitle" data-i18n="dropTitle">اسحب الملف هنا أو اضغط للاختيار</span>
+          <span class="dz-hint" id="dzHint" data-i18n="dropHint">ملف Word (.docx) · حتى 32 ميجابايت</span>
+        </label>
+      </div>
 
       <div class="form-grid">
         <div class="field">
@@ -140,6 +154,10 @@
         <div class="field">
           <label for="gradeSelect" data-i18n="gradeLabel">الصف الدراسي</label>
           <select id="gradeSelect"></select>
+        </div>
+        <div class="field">
+          <label for="titleInput" data-i18n="titleLabel">عنوان الكتاب أو الدرس (اختياري)</label>
+          <input id="titleInput" type="text" maxlength="120" dir="auto" data-i18n-ph="titlePh" placeholder="مثال: الخلية ووظائفها" />
         </div>
       </div>
 

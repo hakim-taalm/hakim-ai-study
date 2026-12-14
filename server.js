@@ -16,6 +16,8 @@ const fs = require('fs/promises');
 const crypto = require('crypto');
 
 const { extractBook } = require('./lib/extract');
+const { extractOffice, textSections, toSegments } = require('./lib/office');
+const units = require('./lib/units');
 const { BookIndex, normalize, tokenize } = require('./lib/text');
 const { buildPageMap, normalizeAiIndex, heuristicIndex } = require('./lib/structure');
 const { generate, parseJson, engineInfo, GEMINI_MODEL } = require('./lib/ai');
@@ -27,6 +29,7 @@ const PORT = process.env.PORT || 8080;
 const MAX_PAGES = Number(process.env.MAX_PAGES) || 400;
 const MAX_OCR_PAGES = Number(process.env.MAX_OCR_PAGES) || 25;
 const MAX_UPLOAD_MB = Number(process.env.MAX_UPLOAD_MB) || 32;
+const MAX_TEXT_CHARS = Number(process.env.MAX_TEXT_CHARS) || 200000;
 const JOB_TTL_MS = 15 * 60 * 1000;
 // A finished analysis stays readable for this long so a repeated poll, a slow
 // network or a back/forward can never turn a success into a 404.
@@ -103,12 +106,12 @@ function lessonPagesFromPayload(payload, pages) {
   return { start, end };
 }
 
-function lessonText(pages, start, end, lang) {
+function lessonText(pages, start, end, lang, unit = 'page') {
   const parts = [];
   for (const page of pages) {
     if (page.n < start || page.n > end) continue;
     if (!page.text || !page.text.trim()) continue;
-    const label = lang === 'en' ? `=== page ${page.n} ===` : `=== صفحة ${page.n} ===`;
+    const label = `=== ${units.cite(unit, page.n, lang)} ===`;
     parts.push(`${label}\n${page.text}`);
   }
   return parts.join('\n\n');
@@ -124,6 +127,7 @@ function metaFromPayload(payload) {
     bookTitle: (payload && payload.bookTitle ? String(payload.bookTitle) : '').slice(0, 200),
     lessonTitle: (payload && payload.lessonTitle ? String(payload.lessonTitle) : '').slice(0, 200),
     subject: (payload && payload.subject ? String(payload.subject) : '').slice(0, 120),
+    unit: ['page', 'slide', 'section'].includes(payload && payload.unit) ? payload.unit : 'page',
   };
 }
 
@@ -146,10 +150,14 @@ app.get('/api/meta', (req, res) => {
       maxUploadMb: MAX_UPLOAD_MB,
       maxPages: MAX_PAGES,
       maxOcrPages: MAX_OCR_PAGES,
+      maxTextChars: MAX_TEXT_CHARS,
     },
+    inputTypes: ['text', 'docx', 'pptx', 'pdf'],
     engine: engineInfo(),
   });
 });
+
+const UPLOAD_EXT = new Set(['pdf', 'docx', 'pptx']);
 
 const upload = multer({
   storage: multer.diskStorage({
@@ -158,30 +166,158 @@ const upload = multer({
       require('fs').mkdirSync(dir, { recursive: true });
       cb(null, dir);
     },
-    filename: (req, file, cb) => cb(null, `${Date.now()}-${crypto.randomBytes(6).toString('hex')}.pdf`),
+    filename: (req, file, cb) => {
+      const ext = (path.extname(file.originalname || '') || '.bin').toLowerCase();
+      cb(null, `${Date.now()}-${crypto.randomBytes(6).toString('hex')}${ext}`);
+    },
   }),
   limits: { fileSize: MAX_UPLOAD_MB * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
-    const ok = file.mimetype === 'application/pdf' || /\.pdf$/i.test(file.originalname || '');
-    cb(ok ? null : new Error('PDF_ONLY'), ok);
+    const ext = (path.extname(file.originalname || '') || '').toLowerCase().replace('.', '');
+    const ok = UPLOAD_EXT.has(ext);
+    cb(ok ? null : new Error('UNSUPPORTED_FILE'), ok);
   },
 });
 
-// Start an extraction. Returns a job id; the browser polls progress and then
-// takes the whole book payload away with it.
+const SOURCE_LABEL = {
+  pdf: { ar: 'ملف PDF', en: 'PDF' },
+  docx: { ar: 'ملف Word', en: 'Word' },
+  pptx: { ar: 'ملف PowerPoint', en: 'PowerPoint' },
+  text: { ar: 'نص ملصق', en: 'Pasted text' },
+};
+
+function sourceLabel(sourceType, lang) {
+  const l = SOURCE_LABEL[sourceType] || SOURCE_LABEL.pdf;
+  return lang === 'en' ? l.en : l.ar;
+}
+
+// Build the index and the book object from segments. Shared by every input
+// path: pasted text, Word, PowerPoint and PDF all land here, so the rest of the
+// app (lesson, explain, ask, quiz) never learns where the text came from.
+async function buildBook(job, opts) {
+  const { segments, unit, sourceType, title, subject, grade, lang } = opts;
+  const warnings = [...(opts.warnings || [])];
+  const count = segments.length;
+  const setProgress = (progress, message) => {
+    job.progress = progress;
+    job.message = message;
+  };
+
+  setProgress(74, msg(lang, 'تحليل الفهرس والفصول…', 'Detecting chapters and lessons…'));
+
+  let index = null;
+  let indexEngine = null;
+  const singleUnit = count <= 2;
+  if (!singleUnit) {
+    const pageMap = buildPageMap(segments, lang, unit);
+    if (pageMap.length > 20) {
+      try {
+        const p = prompts.indexPrompt({
+          pageMap,
+          pageCount: count,
+          lang,
+          gradeLabel: prompts.gradeInfo(grade, lang).label,
+          subject,
+          unit,
+        });
+        const result = await generate('index', p);
+        indexEngine = result.engine;
+        index = normalizeAiIndex(parseJson(result.text), {
+          pageCount: count,
+          lang,
+          unit,
+          fallbackTitle: title,
+          subject,
+        });
+      } catch (aiErr) {
+        console.error('index ai failed:', aiErr.message);
+      }
+    }
+  }
+
+  if (!index) {
+    if (singleUnit) {
+      // A short pasted note is its own single lesson: no need to guess a
+      // structure, and it is ready immediately.
+      const chapterTitle = msg(lang, 'المحتوى', 'Content');
+      const lessonTitle = title || msg(lang, 'النص كامل', 'The whole text');
+      index = {
+        title: title || '',
+        subject: subject || '',
+        estimated: false,
+        chapters: [{ id: 'c1', title: chapterTitle, lessons: [{ id: 'l1', title: lessonTitle, startPage: 1, endPage: Math.max(1, count) }] }],
+        lessons: [{ id: 'l1', title: lessonTitle, chapterTitle, startPage: 1, endPage: Math.max(1, count) }],
+      };
+    } else {
+      index = heuristicIndex(segments, count, lang, unit);
+      index.estimated = true;
+    }
+  }
+
+  if (index.estimated) {
+    warnings.push({
+      type: 'structure-estimated',
+      text: msg(
+        lang,
+        'تعذر استخراج عناوين الفصول من المحتوى، لذلك قُسّم إلى دروس متساوية. يمكنك اختيار أي درس والعمل عليه.',
+        'Chapter headings could not be read from the content, so it was split into equal lessons. You can still pick any lesson.'
+      ),
+    });
+  }
+
+  job.book = {
+    title: index.title || title || msg(lang, 'محتوى بدون عنوان', 'Untitled content'),
+    subject: index.subject || subject,
+    grade,
+    gradeLabel: prompts.gradeInfo(grade, lang).label,
+    lang,
+    unit,
+    sourceType,
+    sourceLabel: sourceLabel(sourceType, lang),
+    pageCount: count,
+    count,
+    pdfPages: opts.pdfPages || null,
+    pages: segments.map((p) => ({ n: p.n, text: p.text, title: p.title || '' })),
+    chapters: index.chapters,
+    lessons: index.lessons,
+    warnings,
+    ocrPageCount: opts.ocrPageCount || 0,
+    indexEngine,
+  };
+  job.phase = 'ready';
+  job.progress = 100;
+  job.message = msg(lang, 'تم التحليل بنجاح.', 'Analysis complete.');
+  console.log(
+    `book ready: ${sourceType} ${count} ${unit}, ${job.book.lessons.length} lessons, engine=${indexEngine || 'heuristic'}`
+  );
+}
+
+function formFields(body) {
+  const lang = body && body.lang === 'en' ? 'en' : 'ar';
+  return {
+    lang,
+    subject: String((body && body.subject) || '').slice(0, 120).trim(),
+    title: String((body && body.title) || '').slice(0, 200).trim(),
+    grade: prompts.gradeInfo(body && body.grade, lang).id,
+  };
+}
+
+// Start an extraction from a file (PDF, Word, PowerPoint). Returns a job id; the
+// browser polls progress and then takes the whole book payload away with it.
 app.post('/api/extract', (req, res) => {
   upload.single('file')(req, res, async (err) => {
     if (err) {
       if (err.code === 'LIMIT_FILE_SIZE') return bad(res, 413, `حجم الملف أكبر من ${MAX_UPLOAD_MB} ميجابايت.`);
-      if (err.message === 'PDF_ONLY') return bad(res, 415, 'الملف يجب أن يكون PDF.');
+      if (err.message === 'UNSUPPORTED_FILE') return bad(res, 415, 'نقبل PDF أو Word (.docx) أو PowerPoint (.pptx).');
       return bad(res, 400, 'تعذر استلام الملف.');
     }
     if (!req.file) return bad(res, 400, 'لم يتم اختيار ملف.');
 
-    const lang = req.body.lang === 'en' ? 'en' : 'ar';
-    const subject = String(req.body.subject || '').slice(0, 120).trim();
-    const grade = prompts.gradeInfo(req.body.grade, lang).id;
-    const originalName = (req.file.originalname || '').replace(/\.pdf$/i, '').slice(0, 160);
+    const { lang, subject, title, grade } = formFields(req.body);
+    const ext = (path.extname(req.file.originalname || '') || '').toLowerCase().replace('.', '');
+    const originalName = (req.file.originalname || '')
+      .replace(/\.(pdf|docx|pptx)$/i, '')
+      .slice(0, 160);
     const filePath = req.file.path;
 
     const job = newJob();
@@ -194,76 +330,45 @@ app.post('/api/extract', (req, res) => {
     };
 
     try {
-      const extracted = await extractBook(filePath, {
-        maxPages: MAX_PAGES,
-        maxOcrPages: MAX_OCR_PAGES,
-        lang,
-        onProgress: (p) => setProgress(p.progress, p.message),
-      });
+      let segments;
+      let unit;
+      let warnings = [];
+      const extra = {};
+
+      if (ext === 'pdf') {
+        const extracted = await extractBook(filePath, {
+          maxPages: MAX_PAGES,
+          maxOcrPages: MAX_OCR_PAGES,
+          lang,
+          onProgress: (p) => setProgress(p.progress, p.message),
+        });
+        segments = extracted.pages.map((p) => ({ n: p.n, text: p.text }));
+        unit = 'page';
+        warnings = extracted.warnings;
+        extra.pdfPages = extracted.pdfPages;
+        extra.ocrPageCount = extracted.ocrDone.length;
+      } else {
+        setProgress(20, msg(lang, 'قراءة محتوى الملف…', 'Reading the file…'));
+        const office = await extractOffice(filePath, ext, { fallbackTitle: title || originalName });
+        segments = office.segments;
+        unit = office.unit;
+        setProgress(70, msg(lang, 'تم استخراج النص.', 'Text extracted.'));
+      }
       await fs.unlink(filePath).catch(() => {});
 
-      setProgress(74, msg(lang, 'تحليل الفهرس والفصول…', 'Detecting chapters and lessons…'));
+      if (!segments.length) throw new Error(msg(lang, 'لم نجد نصًا في هذا الملف.', 'No text was found in this file.'));
 
-      let index = null;
-      let indexEngine = null;
-      const pageMap = buildPageMap(extracted.pages, lang);
-      if (pageMap.length > 20) {
-        try {
-          const p = prompts.indexPrompt({
-            pageMap,
-            pageCount: extracted.pageCount,
-            lang,
-            gradeLabel: prompts.gradeInfo(grade, lang).label,
-            subject,
-          });
-          const result = await generate('index', p);
-          indexEngine = result.engine;
-          index = normalizeAiIndex(parseJson(result.text), {
-            pageCount: extracted.pageCount,
-            lang,
-            fallbackTitle: originalName,
-            subject,
-          });
-        } catch (aiErr) {
-          console.error('index ai failed:', aiErr.message);
-        }
-      }
-      if (!index) {
-        index = heuristicIndex(extracted.pages, extracted.pageCount, lang);
-        index.estimated = true;
-      }
-
-      const warnings = [...extracted.warnings];
-      if (index.estimated) {
-        warnings.push({
-          type: 'structure-estimated',
-          text: msg(
-            lang,
-            'تعذر استخراج عناوين الفصول من الكتاب، لذلك قُسّم إلى دروس متساوية. يمكنك اختيار أي درس والعمل عليه.',
-            'Chapter headings could not be read from the book, so it was split into equal lessons. You can still pick any lesson.'
-          ),
-        });
-      }
-
-      job.book = {
-        title: index.title || originalName || msg(lang, 'كتاب بدون عنوان', 'Untitled book'),
-        subject: index.subject || subject,
+      await buildBook(job, {
+        segments,
+        unit,
+        sourceType: ext,
+        title: title || originalName,
+        subject,
         grade,
-        gradeLabel: prompts.gradeInfo(grade, lang).label,
         lang,
-        pageCount: extracted.pageCount,
-        pdfPages: extracted.pdfPages,
-        pages: extracted.pages.map((p) => ({ n: p.n, text: p.text })),
-        chapters: index.chapters,
-        lessons: index.lessons,
         warnings,
-        ocrPageCount: extracted.ocrDone.length,
-        indexEngine,
-      };
-      job.phase = 'ready';
-      job.progress = 100;
-      job.message = msg(lang, 'تم التحليل بنجاح.', 'Analysis complete.');
-      console.log(`book ready: ${job.book.pageCount}p, ${job.book.lessons.length} lessons, engine=${indexEngine || 'heuristic'}`);
+        ...extra,
+      });
     } catch (e) {
       console.error('pipeline failed:', e.message);
       await fs.unlink(filePath).catch(() => {});
@@ -274,10 +379,50 @@ app.post('/api/extract', (req, res) => {
   });
 });
 
+// Start an analysis from pasted text. No file, no OCR: this is the fast path.
+app.post('/api/extract-text', (req, res) => {
+  const { lang, subject, title, grade } = formFields(req.body);
+  const text = String((req.body && req.body.text) || '');
+  const letters = text.replace(/[^\p{L}\p{N}]/gu, '').length;
+  if (letters < 80) {
+    return bad(res, 422, msg(lang, 'النص قصير جدًا. الصق فقرة أو أكثر من الدرس.', 'That text is too short. Paste a paragraph or more of the lesson.'));
+  }
+  if (text.length > MAX_TEXT_CHARS) {
+    return bad(res, 413, msg(lang, `النص أطول من الحد (${MAX_TEXT_CHARS} حرف).`, `The text is longer than the limit (${MAX_TEXT_CHARS} characters).`));
+  }
+
+  const job = newJob();
+  job.message = msg(lang, 'جارٍ تجهيز النص…', 'Preparing the text…');
+  res.json({ jobId: job.id });
+
+  setImmediate(async () => {
+    try {
+      const sections = textSections(text, title || subject);
+      const segments = toSegments(sections).slice(0, MAX_PAGES);
+      if (!segments.length) throw new Error(msg(lang, 'لم نجد نصًا صالحًا في ما لصقته.', 'No usable text was found in what you pasted.'));
+      await buildBook(job, {
+        segments,
+        unit: 'section',
+        sourceType: 'text',
+        title: title || subject,
+        subject,
+        grade,
+        lang,
+        warnings: [],
+      });
+    } catch (e) {
+      console.error('text pipeline failed:', e.message);
+      job.phase = 'error';
+      job.error = e.message || msg(lang, 'خطأ غير معروف', 'Unknown error');
+      job.message = msg(lang, 'تعذر تجهيز النص.', 'Could not prepare the text.');
+    }
+  });
+});
+
 app.get('/api/jobs/:id', (req, res) => {
   const job = jobs.get(req.params.id);
   if (!job) {
-    res.status(404).json({ error: 'انتهت صلاحية التحليل، ارفع الملف مرة أخرى.', code: 'JOB_GONE' });
+    res.status(404).json({ error: 'انتهت صلاحية التحليل، أضف المحتوى مرة أخرى.', code: 'JOB_GONE' });
     return;
   }
   if (job.phase === 'ready') {
@@ -295,7 +440,7 @@ app.post('/api/explain', async (req, res) => {
   const pages = pagesFromPayload(req.body);
   const meta = metaFromPayload(req.body);
   const { start, end } = lessonPagesFromPayload(req.body, pages);
-  const text = lessonText(pages, start, end, meta.lang);
+  const text = lessonText(pages, start, end, meta.lang, meta.unit);
   if (!text.trim()) return bad(res, 422, msg(meta.lang, 'لا يوجد نص كافٍ في صفحات هذا الدرس.', 'This lesson has too little text.'));
 
   try {
@@ -306,6 +451,7 @@ app.post('/api/explain', async (req, res) => {
       bookTitle: meta.bookTitle,
       lessonTitle: meta.lessonTitle,
       subject: meta.subject,
+      unit: meta.unit,
       simpler: Boolean(req.body && req.body.simpler),
     });
     const result = await generate('explain', p);
@@ -320,7 +466,7 @@ app.post('/api/summary', async (req, res) => {
   const pages = pagesFromPayload(req.body);
   const meta = metaFromPayload(req.body);
   const { start, end } = lessonPagesFromPayload(req.body, pages);
-  const text = lessonText(pages, start, end, meta.lang);
+  const text = lessonText(pages, start, end, meta.lang, meta.unit);
   if (!text.trim()) return bad(res, 422, msg(meta.lang, 'لا يوجد نص كافٍ في صفحات هذا الدرس.', 'This lesson has too little text.'));
 
   try {
@@ -330,6 +476,7 @@ app.post('/api/summary', async (req, res) => {
       gradeLabel: meta.gradeLabel,
       bookTitle: meta.bookTitle,
       lessonTitle: meta.lessonTitle,
+      unit: meta.unit,
     });
     const result = await generate('summary', p);
     res.json({ markdown: result.text, engine: result.engine });
@@ -388,6 +535,7 @@ app.post('/api/ask', async (req, res) => {
       gradeLabel: meta.gradeLabel,
       bookTitle: meta.bookTitle,
       lessonTitle: meta.lessonTitle,
+      unit: meta.unit,
     });
     const result = await generate('ask', p);
     res.json({
@@ -405,7 +553,7 @@ app.post('/api/quiz', async (req, res) => {
   const pages = pagesFromPayload(req.body);
   const meta = metaFromPayload(req.body);
   const { start, end } = lessonPagesFromPayload(req.body, pages);
-  const text = lessonText(pages, start, end, meta.lang);
+  const text = lessonText(pages, start, end, meta.lang, meta.unit);
   if (text.trim().length < 200) {
     return bad(res, 422, msg(meta.lang, 'نص هذا الدرس قصير جدًا لبناء اختبار منه.', 'This lesson has too little text to build a quiz.'));
   }
@@ -417,6 +565,7 @@ app.post('/api/quiz', async (req, res) => {
       gradeLabel: meta.gradeLabel,
       bookTitle: meta.bookTitle,
       lessonTitle: meta.lessonTitle,
+      unit: meta.unit,
     });
     const result = await generate('quiz', p);
     const parsed = parseJson(result.text);

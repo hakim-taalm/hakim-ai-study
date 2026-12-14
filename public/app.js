@@ -7,10 +7,10 @@ const DICT = {
     sessionChip: 'بياناتك في هذا التاب',
     newBook: 'كتاب جديد',
     eyebrow: 'تعلّم أذكى مع حكيم',
-    heroTitle: 'ارفع كتابك ودع حكيم يساعدك على فهمه',
+    heroTitle: 'الصق درسك أو ارفع كتابك ودع حكيم يساعدك على فهمه',
     heroLede:
-      'حوّل أي كتاب أو مذكرة PDF إلى فهرس دروس، شرح مبسّط، محادثة على محتوى الكتاب، واختبارات تفاعلية تُصحَّح فورًا.',
-    uploadCta: 'ارفع ملف PDF',
+      'حوّل نصًا ملصقًا أو ملف Word أو PowerPoint أو PDF إلى فهرس دروس، شرح مبسّط، محادثة على محتوى الكتاب، واختبارات تفاعلية تُصحَّح فورًا.',
+    uploadCta: 'ابدأ الآن',
     noSignup: 'بدون تسجيل · بدون حساب',
     f1t: 'اشرح لي',
     f1d: 'شرح مبسّط يناسب عمر الطالب، مع الإشارة إلى صفحات الكتاب.',
@@ -22,16 +22,43 @@ const DICT = {
     f4d: 'أهم الأفكار والتعريفات والقوانين في صفحة واحدة للمراجعة.',
     noticeTitle: 'ملاحظة مهمة عن الخصوصية',
     noticeBody:
-      'لا نحفظ كتابك ولا أي بيانات عنه على الخادم: النص والفهرس يبقيان في ذاكرة هذه الصفحة فقط، ولا يُربطان بأي حساب ولا قاعدة بيانات. تحديث الصفحة أو إغلاقها يفقد التقدم، لذلك ارفع الملف مرة أخرى عند الحاجة.',
-    reloadNote: 'أعدت تحميل الصفحة، لذلك يحتاج الكتاب إلى رفع مرة أخرى. لا نحتفظ بأي نسخة على الخادم.',
+      'لا نحفظ كتابك ولا أي بيانات عنه على الخادم: النص والفهرس يبقيان في ذاكرة هذه الصفحة فقط، ولا يُربطان بأي حساب ولا قاعدة بيانات. تحديث الصفحة أو إغلاقها يفقد التقدم، لذلك أضف المحتوى مرة أخرى عند الحاجة.',
+    reloadNote: 'أعدت تحميل الصفحة، لذلك يحتاج المحتوى إلى إضافته مرة أخرى. لا نحتفظ بأي نسخة على الخادم.',
     step1: 'رفع الملف',
     step2: 'التحليل',
     step3: 'الفهرس',
     step4: 'المذاكرة',
-    uploadTitle: 'ارفع كتابك',
-    uploadSub: 'اختر ملف PDF من جهازك، وحدد المادة والصف ولغة الشرح.',
+    uploadTitle: 'ارفع كتابك أو الصق النص',
+    uploadSub: 'الصق نص الدرس، أو ارفع ملف Word أو PowerPoint أو PDF، ثم حدد المادة والصف ولغة الشرح.',
+    tabText: 'لصق نص',
+    tabDocx: 'ملف Word',
+    tabPptx: 'PowerPoint',
+    tabPdf: 'PDF (أبطأ)',
+    pastePh: 'الصق هنا نص الدرس من الكتاب أو المذكرة… يمكنك لصق صفحة أو عدة صفحات.',
+    pasteFine: 'أسرع طريق: النص جاهز فورًا بلا رفع ملف وبلا OCR. الفقرات والعناوين تصبح أقسامًا في الفهرس.',
+    titleLabel: 'عنوان الكتاب أو الدرس (اختياري)',
+    titlePh: 'مثال: الخلية ووظائفها',
     dropTitle: 'اسحب الملف هنا أو اضغط للاختيار',
-    dropHint: 'PDF فقط · حتى 32 ميجابايت · 400 صفحة',
+    dropHint: 'ملف Word (.docx) · حتى 32 ميجابايت',
+    dropTitleDocx: 'اسحب ملف Word هنا أو اضغط للاختيار',
+    dropHintDocx: 'ملف Word (.docx) · حتى 32 ميجابايت · العناوين تصبح أقسامًا',
+    dropTitlePptx: 'اسحب ملف PowerPoint هنا أو اضغط للاختيار',
+    dropHintPptx: 'ملف PowerPoint (.pptx) · حتى 32 ميجابايت · كل شريحة قسم مع ملاحظاتها',
+    dropTitlePdf: 'اسحب ملف PDF هنا أو اضغط للاختيار',
+    dropHintPdf: 'PDF · حتى 32 ميجابايت · 400 صفحة · أبطأ من النص وWord وPowerPoint',
+    pdfSlowNote: 'PDF أبطأ: الصفحات المصورة تحتاج تحويلًا إلى نص (OCR)، وقد يستغرق التحليل دقائق.',
+    unitPage: 'صفحة',
+    unitSlide: 'شريحة',
+    unitSection: 'قسم',
+    unitManyPage: 'صفحات',
+    unitManySlide: 'شرائح',
+    unitManySection: 'أقسام',
+    unitShortPage: 'ص',
+    unitShortSlide: 'شريحة',
+    unitShortSection: 'قسم',
+    procText: 'جارٍ تجهيز النص…',
+    textTooShort: 'النص قصير جدًا. الصق فقرة أو أكثر من الدرس.',
+    chooseFileFirst: 'اختر ملفًا أولًا، أو الصق نصًا.',
     subjectLabel: 'اسم المادة',
     subjectPh: 'مثال: العلوم',
     gradeLabel: 'الصف الدراسي',
@@ -66,10 +93,10 @@ const DICT = {
     sessionChip: 'Your data stays in this tab',
     newBook: 'New book',
     eyebrow: 'Study smarter with Hakim',
-    heroTitle: 'Upload your book and let Hakim help you understand it',
+    heroTitle: 'Paste your lesson or upload your book, and let Hakim help you understand it',
     heroLede:
-      'Turn any PDF book or handout into a lesson index, simple explanations, a chat grounded in the book, and quizzes that are marked instantly.',
-    uploadCta: 'Upload a PDF',
+      'Turn pasted text, a Word file, PowerPoint slides or a PDF into a lesson index, simple explanations, a chat grounded in the book, and quizzes marked instantly.',
+    uploadCta: 'Start now',
     noSignup: 'No sign-up · No account',
     f1t: 'Explain to me',
     f1d: 'A simple explanation that fits the student age, with page references.',
@@ -81,16 +108,43 @@ const DICT = {
     f4d: 'Key ideas, definitions and formulas on one revision page.',
     noticeTitle: 'A note about privacy',
     noticeBody:
-      'Your book and everything about it stay in this page only. Nothing is stored on the server, in a database or against an account. Reloading or closing the page loses the work, so upload again when needed.',
-    reloadNote: 'You reloaded the page, so the book needs uploading again. No copy is kept on the server.',
+      'Your book and everything about it stay in this page only. Nothing is stored on the server, in a database or against an account. Reloading or closing the page loses the work, so add the content again when needed.',
+    reloadNote: 'You reloaded the page, so the content needs adding again. No copy is kept on the server.',
     step1: 'Upload',
     step2: 'Analysis',
     step3: 'Index',
     step4: 'Study',
-    uploadTitle: 'Upload your book',
-    uploadSub: 'Pick a PDF from your device, then set the subject, grade and explanation language.',
+    uploadTitle: 'Upload your book or paste the text',
+    uploadSub: 'Paste the lesson text, or upload a Word, PowerPoint or PDF file, then set the subject, grade and explanation language.',
+    tabText: 'Paste text',
+    tabDocx: 'Word file',
+    tabPptx: 'PowerPoint',
+    tabPdf: 'PDF (slower)',
+    pastePh: 'Paste the lesson text here… a page or several pages is fine.',
+    pasteFine: 'The fastest path: ready immediately, no file and no OCR. Paragraphs and headings become sections in the index.',
+    titleLabel: 'Book or lesson title (optional)',
+    titlePh: 'e.g. The cell and its functions',
     dropTitle: 'Drop the file here or click to choose',
-    dropHint: 'PDF only · up to 32 MB · 400 pages',
+    dropHint: 'Word file (.docx) · up to 32 MB',
+    dropTitleDocx: 'Drop a Word file here or click to choose',
+    dropHintDocx: 'Word file (.docx) · up to 32 MB · headings become sections',
+    dropTitlePptx: 'Drop a PowerPoint file here or click to choose',
+    dropHintPptx: 'PowerPoint (.pptx) · up to 32 MB · one slide is one section, notes included',
+    dropTitlePdf: 'Drop a PDF here or click to choose',
+    dropHintPdf: 'PDF · up to 32 MB · 400 pages · slower than text, Word and PowerPoint',
+    pdfSlowNote: 'PDF is slower: scanned pages need OCR, so analysis can take minutes.',
+    unitPage: 'page',
+    unitSlide: 'slide',
+    unitSection: 'section',
+    unitManyPage: 'pages',
+    unitManySlide: 'slides',
+    unitManySection: 'sections',
+    unitShortPage: 'p.',
+    unitShortSlide: 'slide',
+    unitShortSection: 'section',
+    procText: 'Preparing the text…',
+    textTooShort: 'That text is too short. Paste a paragraph or more of the lesson.',
+    chooseFileFirst: 'Choose a file first, or paste some text.',
     subjectLabel: 'Subject',
     subjectPh: 'e.g. Science',
     gradeLabel: 'Grade',
@@ -134,6 +188,7 @@ const state = {
   chat: [],
   busy: false,
   engine: null,
+  inputMode: 'text',
 };
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -310,7 +365,7 @@ async function api(path, options = {}, onSlow) {
         stale
           ? L('تم تحديث التطبيق. نحتاج إعادة تحميل الصفحة مرة واحدة للمتابعة.', 'The app was updated. One reload is needed to continue.')
           : gone
-          ? L('انتهت صلاحية التحليل، ارفع الملف مرة أخرى.', 'That analysis has expired. Please upload the file again.')
+          ? L('انتهت صلاحية التحليل، أضف المحتوى مرة أخرى.', 'That analysis has expired. Please add the content again.')
           : (payload && payload.error) || L('تعذر إكمال الطلب. حاول مرة أخرى.', 'The request could not be completed. Please try again.')
       );
       err.status = res.status;
@@ -368,6 +423,38 @@ function applyLang() {
   if (state.book) renderIndex();
   if (state.lesson) renderLessonHeader();
   if (state.engine) setEngine(state.engine);
+  try {
+    setMode(currentMode());
+  } catch (e) {}
+}
+
+/* ===== units (page / slide / section) ===== */
+const UNIT_KEYS = {
+  page: ['unitPage', 'unitManyPage', 'unitShortPage'],
+  slide: ['unitSlide', 'unitManySlide', 'unitShortSlide'],
+  section: ['unitSection', 'unitManySection', 'unitShortSection'],
+};
+
+function unitWords() {
+  const unit = (state.book && state.book.unit) || 'page';
+  const keys = UNIT_KEYS[unit] || UNIT_KEYS.page;
+  return { unit, one: t(keys[0]), many: t(keys[1]), short: t(keys[2]) };
+}
+
+// "صفحة 12" / "شريحة 3" / "قسم 2": the citation always names the real unit.
+function uCite(n) {
+  const w = unitWords();
+  return `${w.one} ${n}`;
+}
+
+function uCiteShort(n) {
+  const w = unitWords();
+  return `${w.short} ${n}`;
+}
+
+function uRange(a, b) {
+  const w = unitWords();
+  return `${w.many} ${a}–${b}`;
 }
 
 /* ===== payload builders ===== */
@@ -378,6 +465,7 @@ function bookMeta() {
     grade: b.grade,
     bookTitle: b.title,
     subject: b.subject,
+    unit: b.unit || 'page',
   };
 }
 
@@ -406,6 +494,64 @@ function wholeBookPayload(extra = {}) {
 }
 
 /* ===== Upload ===== */
+const INPUT_MODES = {
+  text: { accept: '', icon: '📝' },
+  docx: { accept: '.docx', ext: /\.docx$/i, icon: '📄', titleKey: 'dropTitleDocx', hintKey: 'dropHintDocx' },
+  pptx: { accept: '.pptx', ext: /\.pptx$/i, icon: '📊', titleKey: 'dropTitlePptx', hintKey: 'dropHintPptx' },
+  pdf: { accept: '.pdf,application/pdf', ext: /\.pdf$/i, icon: '📕', titleKey: 'dropTitlePdf', hintKey: 'dropHintPdf' },
+};
+
+function currentMode() {
+  return state.inputMode || 'text';
+}
+
+function updateAnalyzeState() {
+  const btn = $('#analyzeBtn');
+  if (!btn) return;
+  if (currentMode() === 'text') {
+    const text = ($('#textInput').value || '').trim();
+    btn.disabled = text.replace(/[^\p{L}\p{N}]/gu, '').length < 80;
+    return;
+  }
+  btn.disabled = !$('#dropzone')._file;
+}
+
+function clearFile() {
+  const drop = $('#dropzone');
+  drop._file = null;
+  drop.classList.remove('has-file');
+  const mode = INPUT_MODES[currentMode()] || INPUT_MODES.docx;
+  if (mode.titleKey) $('#dzTitle').textContent = t(mode.titleKey);
+  updateAnalyzeState();
+}
+
+function setMode(mode) {
+  state.inputMode = mode;
+  $$('#inputTabs .itab').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
+  const isText = mode === 'text';
+  $('#paneText').hidden = !isText;
+  $('#paneFile').hidden = isText;
+  if (!isText) {
+    const m = INPUT_MODES[mode];
+    $('#fileInput').setAttribute('accept', m.accept);
+    $('#dzIcon').textContent = m.icon;
+    $('#dzHint').textContent = t(m.hintKey);
+    const file = $('#dropzone')._file;
+    if (file && !m.ext.test(file.name)) clearFile();
+    if (!file) $('#dzTitle').textContent = t(m.titleKey);
+  }
+  updateAnalyzeState();
+}
+
+function resetInput() {
+  clearFile();
+  const ta = $('#textInput');
+  if (ta) ta.value = '';
+  const title = $('#titleInput');
+  if (title) title.value = '';
+  updateAnalyzeState();
+}
+
 function initUploadForm() {
   const select = $('#gradeSelect');
   const grades = (state.meta && state.meta.grades) || [];
@@ -417,11 +563,19 @@ function initUploadForm() {
 
   const drop = $('#dropzone');
   const input = $('#fileInput');
+  const textarea = $('#textInput');
 
   const setFile = (file) => {
     if (!file) return;
-    if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') {
-      toast(L('الملف يجب أن يكون PDF.', 'The file must be a PDF.'));
+    const mode = INPUT_MODES[currentMode()] || INPUT_MODES.docx;
+    if (!mode.ext || !mode.ext.test(file.name)) {
+      toast(
+        currentMode() === 'pdf'
+          ? L('هذا التاب لملفات PDF فقط. اختر تاب Word أو PowerPoint أو الصق النص.', 'This tab is for PDF files only. Pick the Word or PowerPoint tab, or paste the text.')
+          : currentMode() === 'docx'
+          ? L('هذا التاب لملفات Word (.docx) فقط.', 'This tab is for Word files (.docx) only.')
+          : L('هذا التاب لملفات PowerPoint (.pptx) فقط.', 'This tab is for PowerPoint files (.pptx) only.')
+      );
       return;
     }
     const maxBytes = ((state.meta && state.meta.limits && state.meta.limits.maxUploadMb) || 32) * 1024 * 1024;
@@ -445,8 +599,14 @@ function initUploadForm() {
       const current = input.files && input.files[0];
       if ((current && current.size > 0) || tries > 10) clearInterval(refresh);
     }, 250);
-    $('#analyzeBtn').disabled = false;
+    updateAnalyzeState();
   };
+
+  if (initUploadForm._wired) {
+    setMode(currentMode());
+    return;
+  }
+  initUploadForm._wired = true;
 
   input.addEventListener('change', () => setFile(input.files && input.files[0]));
   ['dragenter', 'dragover'].forEach((ev) =>
@@ -465,6 +625,10 @@ function initUploadForm() {
     const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
     if (file) setFile(file);
   });
+
+  $$('#inputTabs .itab').forEach((btn) => btn.addEventListener('click', () => setMode(btn.dataset.mode)));
+  textarea.addEventListener('input', updateAnalyzeState);
+  setMode(currentMode());
 
   $$('#langChoice .seg').forEach((btn) =>
     btn.addEventListener('click', () => {
@@ -504,19 +668,62 @@ function uploadWithProgress(form, onProgress) {
 let pollTimer = null;
 
 async function startAnalysis(attempt = 1) {
+  const mode = currentMode();
+  const title = ($('#titleInput').value || '').trim();
+  const subject = ($('#subjectInput').value || '').trim();
+  const grade = $('#gradeSelect').value || 'g5';
+  const lang = state.contentLang || 'ar';
   const file = $('#dropzone')._file;
-  if (!file) return;
-  const form = new FormData();
-  form.append('file', file, file.name);
-  form.append('subject', $('#subjectInput').value || '');
-  form.append('grade', $('#gradeSelect').value || 'g5');
-  form.append('lang', state.contentLang || 'ar');
 
-  if (attempt === 1) {
+  const begin = () => {
     show('processing');
     $('#procSpinner').hidden = false;
     $('#procError').hidden = true;
     $('#procTitle').textContent = t('procTitle');
+    $('#procBar').style.width = '4%';
+  };
+
+  if (mode === 'text') {
+    const text = ($('#textInput').value || '').trim();
+    if (text.replace(/[^\p{L}\p{N}]/gu, '').length < 80) {
+      toast(t('textTooShort'));
+      return;
+    }
+    if (attempt === 1) {
+      begin();
+      $('#procStage').textContent = t('procText');
+    }
+    try {
+      const res = await api(
+        '/api/extract-text',
+        { method: 'POST', body: JSON.stringify({ text, title, subject, grade, lang }) },
+        () => {
+          $('#procStage').textContent = t('serverWaking');
+        }
+      );
+      $('#procBar').style.width = '55%';
+      $('#procStage').textContent = L('بدأ التحليل…', 'Analysis started…');
+      pollJob(res.jobId, null, attempt);
+    } catch (err) {
+      showProcessingError(err.message);
+    }
+    return;
+  }
+
+  if (!file) {
+    toast(t('chooseFileFirst'));
+    return;
+  }
+
+  const form = new FormData();
+  form.append('file', file, file.name);
+  form.append('subject', subject);
+  form.append('title', title);
+  form.append('grade', grade);
+  form.append('lang', lang);
+
+  if (attempt === 1) {
+    begin();
     $('#procStage').textContent = L('جارٍ رفع الملف…', 'Uploading the file…');
     $('#procBar').style.width = '3%';
   }
@@ -573,7 +780,7 @@ function pollJob(jobId, file, attempt) {
       }
       showProcessingError(
         err.status === 404
-          ? L('انتهت صلاحية التحليل على الخادم، ارفع الملف مرة أخرى وسيبدأ من جديد.', 'The analysis expired on the server. Upload the file again to restart it.')
+          ? L('انتهت صلاحية التحليل على الخادم، أضف المحتوى مرة أخرى وسيبدأ من جديد.', 'The analysis expired on the server. Add the content again to restart it.')
           : err.message
       );
     }
@@ -594,14 +801,16 @@ function renderIndex() {
   const book = state.book;
   if (!book) return;
   $('#bookTitle').textContent = book.title || L('كتاب بدون عنوان', 'Untitled book');
+  const w = unitWords();
   const parts = [];
   if (book.subject) parts.push(book.subject);
-  parts.push(L(`${book.pageCount} صفحة`, `${book.pageCount} pages`));
+  parts.push(`${book.count || book.pageCount} ${w.many}`);
   parts.push(L(`${book.lessons.length} درسًا`, `${book.lessons.length} lessons`));
   if (book.gradeLabel) parts.push(book.gradeLabel);
   $('#bookMeta').textContent = parts.join(' · ');
 
   const badges = [];
+  if (book.sourceLabel) badges.push(`<span class="badge src">${esc(book.sourceLabel)}</span>`);
   if (book.ocrPageCount) badges.push(`<span class="badge warn">${L(`${book.ocrPageCount} صفحة OCR`, `${book.ocrPageCount} OCR pages`)}</span>`);
   badges.push(`<span class="badge">${L('جاهز للمذاكرة', 'Ready to study')}</span>`);
   $('#bookBadges').innerHTML = badges.join('');
@@ -618,13 +827,13 @@ function renderIndex() {
       return `<details class="chapter" ${i === 0 ? 'open' : ''}>
         <summary>
           <span>${esc(chapter.title)}</span>
-          <span class="ch-meta">${L(`صفحات ${from}–${to}`, `pages ${from}–${to}`)}</span>
+          <span class="ch-meta">${esc(uRange(from, to))}</span>
         </summary>
         ${lessons
           .map(
             (lesson) => `<button class="lesson-row" data-lesson="${esc(lesson.id)}">
               <span class="lr-title">${esc(lesson.title)}</span>
-              <span class="lr-pages">${L(`ص ${lesson.startPage}–${lesson.endPage}`, `p. ${lesson.startPage}–${lesson.endPage}`)}</span>
+              <span class="lr-pages">${esc(`${unitWords().short} ${lesson.startPage}–${lesson.endPage}`)}</span>
               <span class="lr-go">${L('ابدأ ←', 'Start →')}</span>
             </button>`
           )
@@ -650,7 +859,7 @@ function openLesson(lessonId) {
   show('lesson');
   const text = book.pages
     .filter((p) => p.n >= lesson.startPage && p.n <= lesson.endPage && p.text)
-    .map((p) => `${L('صفحة', 'page')} ${p.n}\n${p.text}`)
+    .map((p) => `${uCite(p.n)}\n${p.text}`)
     .join('\n\n');
   $('#lessonTextBody').textContent = text || L('لا يوجد نص في هذا الدرس.', 'No text in this lesson.');
 }
@@ -660,10 +869,10 @@ function renderLessonHeader() {
   if (!lesson) return;
   $('#lessonChapter').textContent = lesson.chapterTitle || '';
   $('#lessonTitle').textContent = lesson.title;
-  $('#lessonMeta').textContent = L(
-    `الصفحات ${lesson.startPage}–${lesson.endPage} · ${lesson.endPage - lesson.startPage + 1} صفحات`,
-    `Pages ${lesson.startPage}–${lesson.endPage} · ${lesson.endPage - lesson.startPage + 1} pages`
-  );
+  const w = unitWords();
+  $('#lessonMeta').textContent = `${uRange(lesson.startPage, lesson.endPage)} · ${
+    lesson.endPage - lesson.startPage + 1
+  } ${w.many}`;
 }
 
 /* ===== Panel ===== */
@@ -747,7 +956,7 @@ function runAsk() {
           : `<div class="bubble hakim"><div class="md" dir="auto">${mdToHtml(m.content)}</div>${
               m.sources && m.sources.length
                 ? `<div class="bubble-sources">${m.sources
-                    .map((p) => `<span class="src-chip">${L('ص', 'p.')} ${esc(p)}</span>`)
+                    .map((p) => `<span class="src-chip">${esc(uCiteShort(p))}</span>`)
                     .join('')}</div>`
                 : ''
             }</div>`
@@ -991,7 +1200,7 @@ function renderFeedback(item, res) {
       ${answerLine}
       ${res.explanation ? `<div dir="auto">${esc(res.explanation)}</div>` : ''}
       ${res.feedback ? `<div dir="auto">${esc(res.feedback)}</div>` : ''}
-      ${res.page ? `<div class="ref">${esc(L(`المرجع: صفحة ${res.page}`, `Reference: page ${res.page}`))}</div>` : ''}
+      ${res.page ? `<div class="ref">${esc(`${L('المرجع:', 'Reference:')} ${uCite(res.page)}`)}</div>` : ''}
     </div>`;
 
   const isLast = state.quizIndex >= state.quiz.length - 1;
@@ -1054,7 +1263,7 @@ function showQuizResult() {
               <div dir="auto"><strong>${esc(L('إجابتك:', 'Your answer:'))}</strong> <span dir="auto">${esc(r.given || L('بدون إجابة', 'No answer'))}</span></div>
               ${r.verdict === 'correct' ? '' : `<div dir="auto"><strong>${esc(L('الصحيحة:', 'Correct:'))}</strong> <span dir="auto">${esc(r.correctAnswer)}</span></div>`}
               ${r.explanation ? `<div dir="auto">${esc(r.explanation)}</div>` : ''}
-              ${r.page ? `<div class="ref">${esc(L(`صفحة ${r.page}`, `page ${r.page}`))}</div>` : ''}
+              ${r.page ? `<div class="ref">${esc(uCite(r.page))}</div>` : ''}
             </div>
           </div>`;
         })
@@ -1075,11 +1284,7 @@ function wire() {
     show(state.book ? 'index' : 'home');
   });
   $('#newBookBtn').addEventListener('click', () => {
-    const drop = $('#dropzone');
-    drop._file = null;
-    drop.classList.remove('has-file');
-    $('#dzTitle').textContent = t('dropTitle');
-    $('#analyzeBtn').disabled = true;
+    resetInput();
     show('upload');
     initUploadForm();
   });
@@ -1089,13 +1294,9 @@ function wire() {
   });
   $('#backHome').addEventListener('click', () => show('home'));
   $('#retryUpload').addEventListener('click', () => {
-    const drop = $('#dropzone');
-    drop._file = null;
-    drop.classList.remove('has-file');
-    $('#dzTitle').textContent = t('dropTitle');
-    $('#analyzeBtn').disabled = true;
     show('upload');
     initUploadForm();
+    updateAnalyzeState();
   });
   $('#backToIndex').addEventListener('click', () => {
     renderIndex();
