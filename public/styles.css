@@ -206,6 +206,14 @@ input[type='text']:focus, select:focus { outline: 2px solid rgba(15, 118, 110, 0
   background: #fbfdfc; color: var(--ink); resize: vertical; min-height: 220px;
 }
 #textInput:focus { outline: none; border-color: var(--deep-2); background: #fff; border-style: solid; }
+#urlInput {
+  width: 100%; box-sizing: border-box; font-family: inherit; font-size: 1.05rem; padding: 0.95rem 1.1rem;
+  border-radius: 14px; border: 1.5px solid var(--mint-2); background: #fbfdfc; color: var(--ink); direction: ltr; text-align: left;
+}
+#urlInput:focus { outline: none; border-color: var(--deep-2); background: #fff; }
+a.ts-link { color: var(--deep-2); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+.source-link { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: ltr; text-align: left; font-size: 0.85rem; }
+.badge.src a { color: inherit; text-decoration: none; }
 .warn-line { display: flex; gap: 0.5rem; align-items: flex-start; background: #fffaf0; border: 1px solid #f3e3c2; color: #7a5a20; border-radius: var(--radius-sm); padding: 0.7rem 0.9rem; font-size: 0.9rem; margin-top: 0.8rem; }
 
 .chapter-list { display: grid; gap: 0.7rem; }

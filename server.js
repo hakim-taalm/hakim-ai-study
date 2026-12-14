@@ -17,6 +17,8 @@ const crypto = require('crypto');
 
 const { extractBook } = require('./lib/extract');
 const { extractOffice, textSections, toSegments } = require('./lib/office');
+const { fetchPage } = require('./lib/web');
+const { readVideo } = require('./lib/youtube');
 const units = require('./lib/units');
 const { BookIndex, normalize, tokenize } = require('./lib/text');
 const { buildPageMap, normalizeAiIndex, heuristicIndex } = require('./lib/structure');
@@ -111,7 +113,7 @@ function lessonText(pages, start, end, lang, unit = 'page') {
   for (const page of pages) {
     if (page.n < start || page.n > end) continue;
     if (!page.text || !page.text.trim()) continue;
-    const label = `=== ${units.cite(unit, page.n, lang)} ===`;
+    const label = `=== ${page.label || units.cite(unit, page.n, lang)} ===`;
     parts.push(`${label}\n${page.text}`);
   }
   return parts.join('\n\n');
@@ -184,6 +186,8 @@ const SOURCE_LABEL = {
   docx: { ar: 'ملف Word', en: 'Word' },
   pptx: { ar: 'ملف PowerPoint', en: 'PowerPoint' },
   text: { ar: 'نص ملصق', en: 'Pasted text' },
+  web: { ar: 'صفحة ويب', en: 'Web page' },
+  youtube: { ar: 'فيديو يوتيوب', en: 'YouTube video' },
 };
 
 function sourceLabel(sourceType, lang) {
@@ -195,8 +199,15 @@ function sourceLabel(sourceType, lang) {
 // path: pasted text, Word, PowerPoint and PDF all land here, so the rest of the
 // app (lesson, explain, ask, quiz) never learns where the text came from.
 async function buildBook(job, opts) {
-  const { segments, unit, sourceType, title, subject, grade, lang } = opts;
+  const { unit, sourceType, title, subject, grade, lang } = opts;
   const warnings = [...(opts.warnings || [])];
+  // Every segment carries the label a citation should use: a page, a slide, a
+  // section, or a video timestamp.
+  const segments = (opts.segments || []).map((s, i) => ({
+    ...s,
+    n: s.n || i + 1,
+    label: s.label || units.cite(unit, s.n || i + 1, lang),
+  }));
   const count = segments.length;
   const setProgress = (progress, message) => {
     job.progress = progress;
@@ -274,10 +285,12 @@ async function buildBook(job, opts) {
     unit,
     sourceType,
     sourceLabel: sourceLabel(sourceType, lang),
+    sourceUrl: opts.sourceUrl || '',
+    sourceTitle: opts.sourceTitle || '',
     pageCount: count,
     count,
     pdfPages: opts.pdfPages || null,
-    pages: segments.map((p) => ({ n: p.n, text: p.text, title: p.title || '' })),
+    pages: segments.map((p) => ({ n: p.n, text: p.text, title: p.title || '', label: p.label, ts: p.ts })),
     chapters: index.chapters,
     lessons: index.lessons,
     warnings,
@@ -375,6 +388,201 @@ app.post('/api/extract', (req, res) => {
       job.phase = 'error';
       job.error = e.message || msg(lang, 'خطأ غير معروف', 'Unknown error');
       job.message = msg(lang, 'تعذر تحليل الملف.', 'Could not analyse the file.');
+    }
+  });
+});
+
+const WEB_ERRORS = {
+  BAD_URL: {
+    ar: 'الرابط غير صالح. اكتب عنوان صفحة كاملًا يبدأ بـ http أو https.',
+    en: 'That link is not valid. Enter a full page address starting with http or https.',
+  },
+  PRIVATE_HOST: {
+    ar: 'هذا الرابط يشير إلى شبكة داخلية أو عنوان غير عام، ولا يمكن فتحه.',
+    en: 'That address points to a private network or a non-public host, so it cannot be opened.',
+  },
+  DNS_FAILED: { ar: 'تعذر العثور على هذا الموقع. تحقق من الرابط.', en: 'That site could not be found. Check the link.' },
+  TIMEOUT: { ar: 'الموقع تأخر في الرد. حاول مرة أخرى بعد قليل.', en: 'The site took too long to answer. Try again shortly.' },
+  FETCH_FAILED: { ar: 'تعذر فتح الصفحة. تأكد أن الرابط يعمل في المتصفح.', en: 'The page could not be opened. Check that the link works in a browser.' },
+  LOGIN_REQUIRED: {
+    ar: 'هذه الصفحة تحتاج تسجيل دخول، لذلك لا يمكن قراءتها. استخدم صفحة متاحة للعامة، أو انسخ النص والصقه في تاب «لصق نص».',
+    en: 'This page needs a sign-in, so it cannot be read. Use a public page, or copy the text and paste it in the "Paste text" tab.',
+  },
+  NOT_FOUND: { ar: 'الصفحة غير موجودة (404). تحقق من الرابط.', en: 'The page was not found (404). Check the link.' },
+  NO_TEXT: {
+    ar: 'لم أجد نصًا مقروءًا في هذه الصفحة. قد يكون المحتوى يُبنى بجافاسكربت. انسخ النص والصقه في تاب «لصق نص».',
+    en: 'No readable text was found on this page. It may be built by JavaScript. Copy the text and paste it in the "Paste text" tab.',
+  },
+  TOO_MANY_REDIRECTS: { ar: 'الرابط يعيد التوجيه كثيرًا. جرّب الرابط النهائي للصفحة.', en: 'The link redirects too many times. Try the final page address.' },
+};
+
+function webError(code, lang) {
+  const known = WEB_ERRORS[code];
+  if (known) return lang === 'en' ? known.en : known.ar;
+  if (/^HTTP_/.test(code)) {
+    const status = code.slice(5);
+    return msg(lang, `الموقع رفض الطلب (${status}). جرّب صفحة أخرى.`, `The site refused the request (${status}). Try another page.`);
+  }
+  return msg(lang, 'تعذر جلب هذه الصفحة.', 'This page could not be fetched.');
+}
+
+function originalFromUrl(u) {
+  try {
+    const parsed = new URL(u);
+    return `${parsed.hostname}${parsed.pathname}`.slice(0, 160);
+  } catch (e) {
+    return '';
+  }
+}
+
+// Ingest a public web page. The server fetches it (never the browser) and the
+// fetch layer refuses private addresses on every hop.
+app.post('/api/extract-url', (req, res) => {
+  const { lang, subject, title, grade } = formFields(req.body);
+  const url = String((req.body && req.body.url) || '').trim().slice(0, 2000);
+  if (!url) return bad(res, 400, msg(lang, 'الصق رابط الصفحة أولًا.', 'Paste the page link first.'));
+
+  const job = newJob();
+  job.message = msg(lang, 'جارٍ فتح الصفحة…', 'Opening the page…');
+  res.json({ jobId: job.id });
+
+  setImmediate(async () => {
+    try {
+      job.progress = 25;
+      const page = await fetchPage(url);
+      if (page.kind === 'pdf') {
+        // The link served a PDF: use the PDF path on the bytes we already have.
+        const dir = path.join(require('os').tmpdir(), 'hakim-uploads');
+        await fs.mkdir(dir, { recursive: true });
+        const tmp = path.join(dir, `${Date.now()}-${crypto.randomBytes(4).toString('hex')}.pdf`);
+        await fs.writeFile(tmp, page.buffer);
+        try {
+          const extracted = await extractBook(tmp, {
+            maxPages: MAX_PAGES,
+            maxOcrPages: MAX_OCR_PAGES,
+            lang,
+            onProgress: (p) => {
+              job.progress = p.progress;
+              job.message = p.message;
+            },
+          });
+          await buildBook(job, {
+            segments: extracted.pages.map((p) => ({ n: p.n, text: p.text })),
+            unit: 'page',
+            sourceType: 'web',
+            sourceUrl: page.finalUrl,
+            title: title || originalFromUrl(page.finalUrl),
+            subject,
+            grade,
+            lang,
+            warnings: extracted.warnings,
+            pdfPages: extracted.pdfPages,
+            ocrPageCount: extracted.ocrDone.length,
+          });
+        } finally {
+          await fs.unlink(tmp).catch(() => {});
+        }
+        return;
+      }
+
+      job.progress = 55;
+      job.message = msg(lang, 'استخراج نص المقال…', 'Extracting the article text…');
+      const sections = textSections(page.text, title || page.title);
+      const segments = toSegments(sections).slice(0, MAX_PAGES);
+      if (!segments.length) throw new Error('NO_TEXT');
+      await buildBook(job, {
+        segments,
+        unit: 'section',
+        sourceType: 'web',
+        sourceUrl: page.finalUrl,
+        title: title || page.title || originalFromUrl(page.finalUrl),
+        sourceTitle: page.title,
+        subject,
+        grade,
+        lang,
+        warnings: [],
+      });
+    } catch (e) {
+      console.error('url pipeline failed:', e.message);
+      job.phase = 'error';
+      job.error = webError(e.message, lang);
+      job.message = msg(lang, 'تعذر جلب الصفحة.', 'The page could not be fetched.');
+    }
+  });
+});
+
+const YT_ERRORS = {
+  BAD_URL: {
+    ar: 'هذا ليس رابط يوتيوب صالحًا. الصق رابط فيديو (watch أو youtu.be أو shorts).',
+    en: 'That is not a valid YouTube link. Paste a video link (watch, youtu.be or shorts).',
+  },
+  NO_CAPTIONS: {
+    ar: 'هذا الفيديو لا يحتوي على ترجمة يمكن قراءتها، لذلك لا أستطيع بناء كتاب منه. الخيارات: فيديو آخر بترجمة عربية أو إنجليزية، أو انسخ النص من «إظهار النص» في يوتيوب والصقه في تاب «لصق نص»، أو ارفع مذكرة الدرس كملف Word أو PDF.',
+    en: 'This video has no readable captions, so no book can be built from it. Options: another video with Arabic or English captions, copy the transcript from YouTube and paste it in the "Paste text" tab, or upload the lesson notes as Word or PDF.',
+  },
+  PRIVATE: {
+    ar: 'هذا الفيديو خاص أو مقيّد، ولا يمكن قراءته.',
+    en: 'This video is private or restricted and cannot be read.',
+  },
+  NOT_FOUND: { ar: 'لم أجد هذا الفيديو. تحقق من الرابط.', en: 'That video was not found. Check the link.' },
+  BLOCKED: {
+    ar: 'يوتيوب رفض قراءة ترجمة هذا الفيديو من الخادم الآن (تحقق أمني منه). هذا ليس عيبًا في الفيديو. الخيارات: جرّب بعد قليل، أو انسخ النص من «إظهار النص» في يوتيوب والصقه في تاب «لصق نص»، أو ارفع مذكرة الدرس كملف Word أو PDF.',
+    en: 'YouTube refused to serve captions for this video to the server right now (its own bot check). This is not a fault in the video. Options: try again shortly, copy the transcript from YouTube and paste it in the "Paste text" tab, or upload the lesson notes as Word or PDF.',
+  },
+  CAPTIONS_FAILED: {
+    ar: 'تعذر تنزيل الترجمة من يوتيوب الآن. حاول بعد قليل.',
+    en: 'The captions could not be downloaded from YouTube right now. Try again shortly.',
+  },
+  NETWORK: { ar: 'تعذر الوصول إلى يوتيوب الآن. حاول بعد قليل.', en: 'YouTube could not be reached right now. Try again shortly.' },
+};
+
+// Ingest a YouTube video through its caption track: no audio download, no
+// transcription, and every citation is a timestamp.
+app.post('/api/extract-youtube', (req, res) => {
+  const { lang, subject, title, grade } = formFields(req.body);
+  const url = String((req.body && req.body.url) || '').trim().slice(0, 2000);
+  if (!url) return bad(res, 400, msg(lang, 'الصق رابط فيديو يوتيوب أولًا.', 'Paste the YouTube link first.'));
+
+  const job = newJob();
+  job.message = msg(lang, 'جارٍ قراءة ترجمة الفيديو…', 'Reading the video captions…');
+  res.json({ jobId: job.id });
+
+  setImmediate(async () => {
+    try {
+      job.progress = 30;
+      const video = await readVideo(url);
+      job.progress = 60;
+      job.message = msg(lang, 'بناء فهرس الفيديو…', 'Building the video index…');
+      const warnings = [];
+      if (video.auto) {
+        warnings.push({
+          type: 'auto-captions',
+          text: msg(
+            lang,
+            'الترجمة المستخدمة تلقائية من يوتيوب، وقد تحتوي أخطاء في الكلمات. النص هو ما يقوله الفيديو تقريبًا.',
+            'These captions are auto-generated by YouTube and may contain word errors. The text approximates what the video says.'
+          ),
+        });
+      }
+      await buildBook(job, {
+        segments: video.segments,
+        unit: 'time',
+        sourceType: 'youtube',
+        sourceUrl: `https://www.youtube.com/watch?v=${video.id}`,
+        title: title || video.title,
+        sourceTitle: video.title,
+        subject,
+        grade,
+        lang,
+        warnings,
+      });
+    } catch (e) {
+      console.error('youtube pipeline failed:', e.code || e.message);
+      const code = e.code || 'NETWORK';
+      job.phase = 'error';
+      const known = YT_ERRORS[code];
+      job.error = known ? (lang === 'en' ? known.en : known.ar) : msg(lang, 'تعذر تجهيز الفيديو.', 'The video could not be prepared.');
+      job.message = msg(lang, 'تعذر تجهيز الفيديو.', 'The video could not be prepared.');
     }
   });
 });
@@ -569,7 +777,7 @@ app.post('/api/quiz', async (req, res) => {
     });
     const result = await generate('quiz', p);
     const parsed = parseJson(result.text);
-    const items = buildQuizItems(parsed, end);
+    const items = buildQuizItems(parsed, end, meta.unit, pages);
     if (items.length < 3) throw new Error(msg(meta.lang, 'الأسئلة المولّدة غير كافية', 'Not enough questions were generated'));
     res.json({ items, engine: result.engine });
   } catch (e) {
@@ -578,7 +786,26 @@ app.post('/api/quiz', async (req, res) => {
   }
 });
 
-function buildQuizItems(parsed, maxPage) {
+function unitRefToNumber(raw, unit, pages, maxPage) {
+  if (raw === undefined || raw === null) return null;
+  if (unit === 'time') {
+    const label = String(raw).trim();
+    const direct = pages.find((p) => p.label === label);
+    if (direct) return direct.n;
+    const seconds = units.tsToSeconds(label);
+    const withTs = pages.filter((p) => typeof p.ts === 'number');
+    if (seconds !== null && withTs.length) {
+      let best = withTs[0];
+      for (const p of withTs) if (Math.abs(p.ts - seconds) < Math.abs(best.ts - seconds)) best = p;
+      return best.n;
+    }
+    return null;
+  }
+  const n = Number(raw);
+  return Number.isFinite(n) ? Math.min(maxPage, Math.max(1, n)) : null;
+}
+
+function buildQuizItems(parsed, maxPage, unit = 'page', pages = []) {
   const items = [];
   const raw = (parsed && Array.isArray(parsed.questions) ? parsed.questions : []).filter(Boolean);
   for (const q of raw) {
@@ -611,7 +838,7 @@ function buildQuizItems(parsed, maxPage) {
       answer,
       acceptable: Array.isArray(q.acceptable) ? q.acceptable.map((a) => String(a)) : [],
       explanation: String(q.explanation || '').trim(),
-      page: Number.isFinite(Number(q.page)) ? Math.min(maxPage, Math.max(1, Number(q.page))) : null,
+      page: unitRefToNumber(q.page, unit, pages, maxPage),
     });
   }
   return items;

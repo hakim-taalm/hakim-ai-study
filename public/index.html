@@ -129,12 +129,19 @@
         <button type="button" class="itab active" data-mode="text" data-i18n="tabText">لصق نص</button>
         <button type="button" class="itab" data-mode="docx" data-i18n="tabDocx">ملف Word</button>
         <button type="button" class="itab" data-mode="pptx" data-i18n="tabPptx">PowerPoint</button>
+        <button type="button" class="itab" data-mode="web" data-i18n="tabWeb">رابط صفحة</button>
+        <button type="button" class="itab" data-mode="youtube" data-i18n="tabYoutube">يوتيوب</button>
         <button type="button" class="itab" data-mode="pdf" data-i18n="tabPdf">PDF (أبطأ)</button>
       </div>
 
       <div class="input-pane" id="paneText">
         <textarea id="textInput" rows="10" maxlength="200000" dir="auto" data-i18n-ph="pastePh" placeholder="الصق هنا نص الدرس من الكتاب أو المذكرة… يمكنك لصق صفحة أو عدة صفحات."></textarea>
         <p class="fineprint" data-i18n="pasteFine">أسرع طريق: النص جاهز فورًا بلا رفع ملف وبلا OCR. الفقرات والعناوين تصبح أقسامًا في الفهرس.</p>
+      </div>
+
+      <div class="input-pane" id="paneUrl" hidden>
+        <input id="urlInput" type="url" dir="ltr" inputmode="url" autocomplete="off" data-i18n-ph="urlPh" placeholder="https://…" />
+        <p class="fineprint" id="urlFine" data-i18n="urlFine">نجلب الصفحة من الخادم ونستخرج نص المقال فقط، ثم نبني الفهرس من العناوين.</p>
       </div>
 
       <div class="input-pane" id="paneFile" hidden>

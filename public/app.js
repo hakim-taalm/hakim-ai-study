@@ -34,6 +34,11 @@ const DICT = {
     tabDocx: 'ملف Word',
     tabPptx: 'PowerPoint',
     tabPdf: 'PDF (أبطأ)',
+    tabWeb: 'رابط صفحة',
+    tabYoutube: 'يوتيوب',
+    urlPh: 'https://…',
+    urlFine: 'نجلب الصفحة من الخادم ونستخرج نص المقال فقط، ثم نبني الفهرس من العناوين.',
+    ytFine: 'نقرأ ترجمة الفيديو (captions) من يوتيوب. بدون ترجمة لا يمكن بناء الكتاب، ولن نحمّل الصوت.',
     pastePh: 'الصق هنا نص الدرس من الكتاب أو المذكرة… يمكنك لصق صفحة أو عدة صفحات.',
     pasteFine: 'أسرع طريق: النص جاهز فورًا بلا رفع ملف وبلا OCR. الفقرات والعناوين تصبح أقسامًا في الفهرس.',
     titleLabel: 'عنوان الكتاب أو الدرس (اختياري)',
@@ -58,6 +63,8 @@ const DICT = {
     unitShortSection: 'قسم',
     procText: 'جارٍ تجهيز النص…',
     textTooShort: 'النص قصير جدًا. الصق فقرة أو أكثر من الدرس.',
+    urlNeeded: 'الصق رابط الصفحة أو الفيديو أولًا.',
+    fetching: 'جارٍ جلب المحتوى من الرابط…',
     chooseFileFirst: 'اختر ملفًا أولًا، أو الصق نصًا.',
     subjectLabel: 'اسم المادة',
     subjectPh: 'مثال: العلوم',
@@ -120,6 +127,11 @@ const DICT = {
     tabDocx: 'Word file',
     tabPptx: 'PowerPoint',
     tabPdf: 'PDF (slower)',
+    tabWeb: 'Page link',
+    tabYoutube: 'YouTube',
+    urlPh: 'https://…',
+    urlFine: 'The server fetches the page and keeps the article text, then builds the index from its headings.',
+    ytFine: 'We read the video captions from YouTube. Without captions no book can be built, and we never download the audio.',
     pastePh: 'Paste the lesson text here… a page or several pages is fine.',
     pasteFine: 'The fastest path: ready immediately, no file and no OCR. Paragraphs and headings become sections in the index.',
     titleLabel: 'Book or lesson title (optional)',
@@ -144,6 +156,8 @@ const DICT = {
     unitShortSection: 'section',
     procText: 'Preparing the text…',
     textTooShort: 'That text is too short. Paste a paragraph or more of the lesson.',
+    urlNeeded: 'Paste the page or video link first.',
+    fetching: 'Fetching the content from the link…',
     chooseFileFirst: 'Choose a file first, or paste some text.',
     subjectLabel: 'Subject',
     subjectPh: 'e.g. Science',
@@ -441,20 +455,50 @@ function unitWords() {
   return { unit, one: t(keys[0]), many: t(keys[1]), short: t(keys[2]) };
 }
 
-// "صفحة 12" / "شريحة 3" / "قسم 2": the citation always names the real unit.
+function segLabel(n) {
+  const pages = (state.book && state.book.pages) || [];
+  const page = pages.find((p) => p.n === n);
+  return page && page.label ? page.label : null;
+}
+
+// "صفحة 12" / "شريحة 3" / "قسم 2" / "02:15": the citation always names the real unit.
 function uCite(n) {
   const w = unitWords();
-  return `${w.one} ${n}`;
+  return segLabel(n) || `${w.one} ${n}`;
 }
 
 function uCiteShort(n) {
   const w = unitWords();
-  return `${w.short} ${n}`;
+  return segLabel(n) || `${w.short} ${n}`;
 }
 
 function uRange(a, b) {
   const w = unitWords();
+  if (w.unit === 'time') return `${uCite(a)} – ${uCite(b)}`;
   return `${w.many} ${a}–${b}`;
+}
+
+// A video citation links back to that moment.
+function linkifyTimes(html) {
+  const book = state.book;
+  if (!book || book.unit !== 'time' || !book.sourceUrl) return html;
+  const base = book.sourceUrl;
+  return html
+    .split(/(<[^>]+>)/)
+    .map((part) => {
+      if (part.startsWith('<')) return part;
+      return part.replace(/(\d{1,2}:\d{2}(?::\d{2})?)/g, (m) => {
+        const bits = m.split(':').map(Number);
+        const secs = bits.length === 3 ? bits[0] * 3600 + bits[1] * 60 + bits[2] : bits[0] * 60 + bits[1];
+        const sep = base.includes('?') ? '&' : '?';
+        return `<a class="ts-link" href="${esc(`${base}${sep}t=${secs}`)}" target="_blank" rel="noopener">${esc(m)}</a>`;
+      });
+    })
+    .join('');
+}
+
+function mdHtml(markdown) {
+  return linkifyTimes(mdToHtml(markdown));
 }
 
 /* ===== payload builders ===== */
@@ -499,6 +543,8 @@ const INPUT_MODES = {
   docx: { accept: '.docx', ext: /\.docx$/i, icon: '📄', titleKey: 'dropTitleDocx', hintKey: 'dropHintDocx' },
   pptx: { accept: '.pptx', ext: /\.pptx$/i, icon: '📊', titleKey: 'dropTitlePptx', hintKey: 'dropHintPptx' },
   pdf: { accept: '.pdf,application/pdf', ext: /\.pdf$/i, icon: '📕', titleKey: 'dropTitlePdf', hintKey: 'dropHintPdf' },
+  web: { url: true, icon: '🔗' },
+  youtube: { url: true, icon: '▶️' },
 };
 
 function currentMode() {
@@ -508,9 +554,14 @@ function currentMode() {
 function updateAnalyzeState() {
   const btn = $('#analyzeBtn');
   if (!btn) return;
-  if (currentMode() === 'text') {
+  const mode = currentMode();
+  if (mode === 'text') {
     const text = ($('#textInput').value || '').trim();
     btn.disabled = text.replace(/[^\p{L}\p{N}]/gu, '').length < 80;
+    return;
+  }
+  if (mode === 'web' || mode === 'youtube') {
+    btn.disabled = ($('#urlInput').value || '').trim().length < 8;
     return;
   }
   btn.disabled = !$('#dropzone')._file;
@@ -529,8 +580,16 @@ function setMode(mode) {
   state.inputMode = mode;
   $$('#inputTabs .itab').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
   const isText = mode === 'text';
+  const isUrl = Boolean(INPUT_MODES[mode] && INPUT_MODES[mode].url);
   $('#paneText').hidden = !isText;
-  $('#paneFile').hidden = isText;
+  $('#paneUrl').hidden = !isUrl;
+  $('#paneFile').hidden = isText || isUrl;
+  if (isUrl) {
+    $('#urlFine').textContent = t(mode === 'youtube' ? 'ytFine' : 'urlFine');
+    $('#urlInput').placeholder = mode === 'youtube' ? 'https://youtu.be/…' : 'https://…';
+    updateAnalyzeState();
+    return;
+  }
   if (!isText) {
     const m = INPUT_MODES[mode];
     $('#fileInput').setAttribute('accept', m.accept);
@@ -549,6 +608,8 @@ function resetInput() {
   if (ta) ta.value = '';
   const title = $('#titleInput');
   if (title) title.value = '';
+  const url = $('#urlInput');
+  if (url) url.value = '';
   updateAnalyzeState();
 }
 
@@ -628,6 +689,7 @@ function initUploadForm() {
 
   $$('#inputTabs .itab').forEach((btn) => btn.addEventListener('click', () => setMode(btn.dataset.mode)));
   textarea.addEventListener('input', updateAnalyzeState);
+  $('#urlInput').addEventListener('input', updateAnalyzeState);
   setMode(currentMode());
 
   $$('#langChoice .seg').forEach((btn) =>
@@ -697,6 +759,33 @@ async function startAnalysis(attempt = 1) {
       const res = await api(
         '/api/extract-text',
         { method: 'POST', body: JSON.stringify({ text, title, subject, grade, lang }) },
+        () => {
+          $('#procStage').textContent = t('serverWaking');
+        }
+      );
+      $('#procBar').style.width = '55%';
+      $('#procStage').textContent = L('بدأ التحليل…', 'Analysis started…');
+      pollJob(res.jobId, null, attempt);
+    } catch (err) {
+      showProcessingError(err.message);
+    }
+    return;
+  }
+
+  if (mode === 'web' || mode === 'youtube') {
+    const url = ($('#urlInput').value || '').trim();
+    if (url.length < 8) {
+      toast(t('urlNeeded'));
+      return;
+    }
+    if (attempt === 1) {
+      begin();
+      $('#procStage').textContent = t('fetching');
+    }
+    try {
+      const res = await api(
+        mode === 'youtube' ? '/api/extract-youtube' : '/api/extract-url',
+        { method: 'POST', body: JSON.stringify({ url, title, subject, grade, lang }) },
         () => {
           $('#procStage').textContent = t('serverWaking');
         }
@@ -811,6 +900,14 @@ function renderIndex() {
 
   const badges = [];
   if (book.sourceLabel) badges.push(`<span class="badge src">${esc(book.sourceLabel)}</span>`);
+  if (book.sourceUrl) {
+    const shown = book.sourceUrl.replace(/^https?:\/\//, '');
+    badges.push(
+      `<span class="badge src"><a class="source-link" href="${esc(book.sourceUrl)}" target="_blank" rel="noopener" title="${esc(
+        book.sourceUrl
+      )}">${esc(shown.length > 52 ? `${shown.slice(0, 52)}…` : shown)}</a></span>`
+    );
+  }
   if (book.ocrPageCount) badges.push(`<span class="badge warn">${L(`${book.ocrPageCount} صفحة OCR`, `${book.ocrPageCount} OCR pages`)}</span>`);
   badges.push(`<span class="badge">${L('جاهز للمذاكرة', 'Ready to study')}</span>`);
   $('#bookBadges').innerHTML = badges.join('');
@@ -870,9 +967,11 @@ function renderLessonHeader() {
   $('#lessonChapter').textContent = lesson.chapterTitle || '';
   $('#lessonTitle').textContent = lesson.title;
   const w = unitWords();
-  $('#lessonMeta').textContent = `${uRange(lesson.startPage, lesson.endPage)} · ${
-    lesson.endPage - lesson.startPage + 1
-  } ${w.many}`;
+  const span =
+    w.unit === 'time'
+      ? `${uCite(lesson.startPage)} – ${uCite(lesson.endPage)}`
+      : uRange(lesson.startPage, lesson.endPage);
+  $('#lessonMeta').textContent = `${span} · ${lesson.endPage - lesson.startPage + 1} ${w.many}`;
 }
 
 /* ===== Panel ===== */
@@ -904,7 +1003,7 @@ async function runExplain(simpler = false) {
       }
     );
     setEngine(res.engine);
-    $('#panelBody').innerHTML = `<div class="md" dir="auto">${mdToHtml(res.markdown)}</div>`;
+    $('#panelBody').innerHTML = `<div class="md" dir="auto">${mdHtml(res.markdown)}</div>`;
   } catch (err) {
     $('#panelBody').innerHTML = `<div class="error-box"><strong>${esc(t('errTitle'))}</strong><p>${esc(err.message)}</p></div>`;
   }
@@ -920,7 +1019,7 @@ async function runSummary() {
       if (el) el.textContent = t('serverWaking');
     });
     setEngine(res.engine);
-    $('#panelBody').innerHTML = `<div class="md" dir="auto">${mdToHtml(res.markdown)}</div>`;
+    $('#panelBody').innerHTML = `<div class="md" dir="auto">${mdHtml(res.markdown)}</div>`;
   } catch (err) {
     $('#panelBody').innerHTML = `<div class="error-box"><strong>${esc(t('errTitle'))}</strong><p>${esc(err.message)}</p></div>`;
   }
@@ -953,7 +1052,7 @@ function runAsk() {
       .map((m) =>
         m.role === 'user'
           ? `<div class="bubble user" dir="auto">${esc(m.content)}</div>`
-          : `<div class="bubble hakim"><div class="md" dir="auto">${mdToHtml(m.content)}</div>${
+          : `<div class="bubble hakim"><div class="md" dir="auto">${mdHtml(m.content)}</div>${
               m.sources && m.sources.length
                 ? `<div class="bubble-sources">${m.sources
                     .map((p) => `<span class="src-chip">${esc(uCiteShort(p))}</span>`)
