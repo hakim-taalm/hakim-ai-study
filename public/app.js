@@ -341,11 +341,17 @@ function initUploadForm() {
       toast(L('حجم الملف أكبر من الحد المسموح.', 'The file is larger than the allowed limit.'));
       return;
     }
-    input.files = null;
-    drop.dataset.file = 'pending';
     drop._file = file;
     drop.classList.add('has-file');
-    $('#dzTitle').textContent = `${file.name} · ${(file.size / 1048576).toFixed(1)} MB`;
+    const label = () => {
+      const current = input.files && input.files[0] ? input.files[0] : file;
+      const size = current.size || file.size;
+      const sizeText = size > 0 ? ` · ${(size / 1048576).toFixed(1)} MB` : '';
+      $('#dzTitle').textContent = `${current.name}${sizeText}`;
+    };
+    label();
+    // Some browsers report size 0 until the file handle is read.
+    setTimeout(label, 350);
     $('#analyzeBtn').disabled = false;
   };
 
@@ -391,15 +397,48 @@ async function startAnalysis() {
   $('#procError').hidden = true;
   $('#procTitle').textContent = t('procTitle');
   $('#procStage').textContent = L('جارٍ رفع الملف…', 'Uploading the file…');
-  $('#procBar').style.width = '4%';
+  $('#procBar').style.width = '3%';
 
   try {
-    const res = await api('/api/books', { method: 'POST', body: form });
+    const res = await uploadWithProgress(form, (pct) => {
+      // upload owns the first 60% of the bar, analysis the rest
+      const shown = Math.max(3, Math.round(pct * 0.6));
+      $('#procBar').style.width = `${shown}%`;
+      $('#procStage').textContent = L(`جارٍ رفع الملف… ${pct}%`, `Uploading the file… ${pct}%`);
+    });
     state.bookId = res.bookId;
+    $('#procBar').style.width = '62%';
+    $('#procStage').textContent = L('بدأ التحليل…', 'Analysis started…');
     pollStatus();
   } catch (err) {
     showProcessingError(err.message);
   }
+}
+
+function uploadWithProgress(form, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/books');
+    xhr.withCredentials = true;
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && e.total) onProgress(Math.round((e.loaded / e.total) * 100));
+    };
+    xhr.onload = () => {
+      let payload = null;
+      try {
+        payload = JSON.parse(xhr.responseText || '{}');
+      } catch (e) {
+        payload = { error: `HTTP ${xhr.status}` };
+      }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(payload);
+      else reject(new Error(payload.error || `HTTP ${xhr.status}`));
+    };
+    xhr.onerror = () =>
+      reject(new Error(L('تعذر إرسال الملف. تحقق من الاتصال ثم حاول مرة أخرى.', 'Could not send the file. Check your connection and try again.')));
+    xhr.ontimeout = () => reject(new Error(L('انتهت مهلة الرفع.', 'The upload timed out.')));
+    xhr.timeout = 10 * 60 * 1000;
+    xhr.send(form);
+  });
 }
 
 function showProcessingError(message) {
