@@ -649,7 +649,8 @@ function initUploadForm() {
     const label = () => {
       const current = input.files && input.files[0] ? input.files[0] : file;
       const size = current.size || file.size;
-      const sizeText = size > 0 ? ` · ${(size / 1048576).toFixed(1)} MB` : '';
+      const sizeText =
+        size >= 1048576 ? ` · ${(size / 1048576).toFixed(1)} MB` : size > 0 ? ` · ${Math.max(1, Math.round(size / 1024))} KB` : '';
       $('#dzTitle').textContent = `${current.name}${sizeText}`;
     };
     label();
