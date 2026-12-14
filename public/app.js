@@ -350,8 +350,15 @@ function initUploadForm() {
       $('#dzTitle').textContent = `${current.name}${sizeText}`;
     };
     label();
-    // Some browsers report size 0 until the file handle is read.
-    setTimeout(label, 350);
+    // Some browsers report size 0 until the file handle is read, so retry a few
+    // times instead of showing "0.0 MB".
+    let tries = 0;
+    const refresh = setInterval(() => {
+      tries += 1;
+      label();
+      const current = input.files && input.files[0];
+      if ((current && current.size > 0) || tries > 10) clearInterval(refresh);
+    }, 250);
     $('#analyzeBtn').disabled = false;
   };
 
