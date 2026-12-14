@@ -1,45 +1,54 @@
 /* ===== Hakim AI Study — design system ===== */
 :root {
-  --deep: #0b5d4e;
-  --deep-2: #0f766e;
-  --deep-ink: #08372e;
-  --ink: #12241f;
-  --muted: #5f7269;
-  --paper: #fbf8f2;
+  /* Identity from her main site, hakimkids.com (/assets/css/style.css :root) */
+  --purple: #7c3aed;
+  --purple-deep: #5b21b6;
+  --indigo: #312e81;
+  --navy: #1e1b4b;
+  --blue: #2563eb;
+  --electric: #38bdf8;
+  --gold: #f59e0b;
+  --bg: #f6f5ff;
+  --surface-2: #eef0ff;
+
+  --deep: #5b21b6;
+  --deep-2: #7c3aed;
+  --deep-ink: #1e1b4b;
+  --ink: #1e1b4b;
+  --ink-soft: #4b4780;
+  --muted: #6b6794;
+  --paper: #f6f5ff;
   --card: #ffffff;
-  --line: #e6dfd3;
-  --mint: #e7f5ef;
-  --mint-2: #d3ece2;
-  --amber: #f2a93b;
-  --amber-soft: #fdf0d8;
-  --danger: #c0392b;
-  --danger-soft: #fdecea;
-  --ok: #1e8e5a;
-  --ok-soft: #e6f6ee;
-  --shadow-sm: 0 1px 2px rgba(18, 36, 31, 0.06), 0 6px 16px rgba(18, 36, 31, 0.05);
-  --shadow-md: 0 10px 30px rgba(18, 36, 31, 0.08);
-  --radius: 20px;
-  --radius-sm: 12px;
-  --font-ar: 'Tajawal', 'Segoe UI', system-ui, sans-serif;
-  --font-en: 'Inter', system-ui, -apple-system, sans-serif;
+  --line: #e3e0f7;
+  --mint: #eef0ff;
+  --mint-2: #e3e0f7;
+  --amber: #f59e0b;
+  --amber-soft: #fdf1d6;
+  --accent: #7c3aed;
+  --accent-deep: #5b21b6;
+  --danger: #dc2626;
+  --danger-soft: #fdeaea;
+  --ok: #16a34a;
+  --ok-soft: #e7f8ed;
+  --hero-grad: linear-gradient(135deg, #312e81 0%, #5b21b6 55%, #2563eb 100%);
+  --accent-grad: linear-gradient(90deg, #7c3aed, #2563eb);
+  --shadow-sm: 0 1px 2px rgba(49, 46, 129, 0.06), 0 6px 16px rgba(49, 46, 129, 0.08);
+  --shadow-md: 0 10px 30px rgba(49, 46, 129, 0.10);
+  --radius: 18px;
+  --radius-sm: 14px;
+  --font-ar: 'Cairo', 'Segoe UI', system-ui, sans-serif;
+  --font-en: 'Cairo', 'Inter', system-ui, -apple-system, sans-serif;
 }
 
 * { box-sizing: border-box; }
 
-html, body { margin: 0; padding: 0; }
-
-body {
+html, body {
   font-family: var(--font-ar);
-  background:
-    radial-gradient(1200px 400px at 100% -10%, #eaf6f0 0%, rgba(234, 246, 240, 0) 60%),
-    radial-gradient(900px 300px at 0% 0%, #fdf3e2 0%, rgba(253, 243, 226, 0) 55%),
-    var(--paper);
+  background: var(--bg);
   color: var(--ink);
   line-height: 1.65;
   -webkit-font-smoothing: antialiased;
   min-height: 100vh;
-  display: flex;
-  flex-direction: column;
 }
 
 html[lang='en'] body { font-family: var(--font-en); }
@@ -58,14 +67,18 @@ a { color: var(--deep); }
 /* ===== Top bar ===== */
 .topbar {
   display: flex; align-items: center; justify-content: space-between; gap: 1rem;
-  padding: 0.85rem clamp(1rem, 4vw, 2.5rem);
-  background: rgba(251, 248, 242, 0.9);
+  padding: 0.7rem clamp(1rem, 4vw, 2.5rem);
+  background: color-mix(in srgb, #ffffff 88%, transparent);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--line);
+  color: var(--ink);
   position: sticky; top: 0; z-index: 30;
 }
+.topbar .brand-text strong { color: var(--ink); font-weight: 800; }
+.topbar .brand-text small { color: var(--purple); font-weight: 700; }
 .brand { display: flex; align-items: center; gap: 0.65rem; text-decoration: none; color: inherit; }
-.brand-mark { display: grid; place-items: center; }
+.brand-mark { display: grid; place-items: center; width: 38px; height: 38px; flex: 0 0 38px; }
+.brand-mark svg, .brand-mark img { width: 38px; height: 38px; display: block; }
 .brand-text { display: flex; flex-direction: column; line-height: 1.15; }
 .brand-text strong { font-size: 1.05rem; letter-spacing: -0.01em; }
 .brand-text small { color: var(--muted); font-size: 0.76rem; }
@@ -102,11 +115,12 @@ a { color: var(--deep); }
 .primary-btn {
   font: inherit; font-weight: 700; font-size: 1rem;
   display: inline-flex; align-items: center; gap: 0.5em;
-  background: linear-gradient(180deg, var(--deep-2), var(--deep));
-  color: #fff; border: none; padding: 0.72em 1.5em; border-radius: 999px;
-  cursor: pointer; box-shadow: 0 8px 18px rgba(11, 93, 78, 0.22); transition: 0.15s ease;
+  background: var(--accent-grad);
+  color: #fff; border: none; padding: 0.72em 1.5em; border-radius: 14px;
+  font-weight: 800;
+  cursor: pointer; box-shadow: 0 8px 22px rgba(124, 58, 237, 0.35); transition: 0.15s ease;
 }
-.primary-btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 12px 24px rgba(11, 93, 78, 0.26); }
+.primary-btn:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 12px 26px rgba(124, 58, 237, 0.42); }
 .primary-btn:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
 .primary-btn.lg { font-size: 1.06rem; padding: 0.85em 1.8em; }
 .primary-btn.sm { font-size: 0.9rem; padding: 0.5em 1.1em; }
@@ -119,7 +133,7 @@ a { color: var(--deep); }
 /* ===== Feature grid ===== */
 .feature-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 1rem; margin: 0.5rem 0 1.6rem; }
 .feature-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.2rem; box-shadow: var(--shadow-sm); }
-.feature-card h3 { font-size: 1.05rem; margin-bottom: 0.25em; }
+.feature-card h3 { font-size: 1.05rem; margin-bottom: 0.25em; color: var(--purple); font-weight: 800; }
 .feature-card p { margin: 0; color: var(--muted); font-size: 0.92rem; }
 .feature-icon { font-size: 1.5rem; display: block; margin-bottom: 0.4rem; }
 
@@ -387,3 +401,24 @@ a.ts-link { color: var(--deep-2); font-weight: 700; text-decoration: underline; 
 
 /* The hidden attribute must always win over a class display rule. */
 [hidden] { display: none !important; }
+
+
+/* ===== Her home hero treatment (hakimkids.com .hero: white on --hero-grad) ===== */
+#view-home .hero {
+  background: var(--hero-grad);
+  color: #fff;
+  border-radius: 22px;
+  padding: clamp(1.3rem, 3vw, 2.6rem);
+  box-shadow: 0 24px 60px rgba(10, 5, 40, 0.28);
+  margin-bottom: 1.6rem;
+}
+#view-home .hero h1 { color: #fff; }
+#view-home .hero .lede { color: rgba(255, 255, 255, 0.93); }
+#view-home .hero .eyebrow { background: rgba(255, 255, 255, 0.16); color: #fff; }
+#view-home .hero .no-signup { color: rgba(255, 255, 255, 0.85); }
+#view-home .hero .primary-btn {
+  background: #fff; color: var(--purple-deep);
+  box-shadow: 0 10px 26px rgba(10, 5, 40, 0.35);
+}
+#view-home .hero .primary-btn:hover:not(:disabled) { background: #f4f1ff; }
+#view-home .mascot { filter: drop-shadow(0 18px 30px rgba(10, 5, 40, 0.35)); }
