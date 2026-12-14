@@ -304,15 +304,42 @@ async function api(path, options = {}, onSlow) {
       payload = { error: text || `HTTP ${res.status}` };
     }
     if (!res.ok) {
-      const err = new Error((payload && payload.error) || `HTTP ${res.status}`);
+      const stale = payload && payload.code === 'route_not_found';
+      const err = new Error(
+        stale
+          ? L('تم تحديث التطبيق. نحتاج إعادة تحميل الصفحة مرة واحدة للمتابعة.', 'The app was updated. One reload is needed to continue.')
+          : (payload && payload.error) || L('تعذر إكمال الطلب. حاول مرة أخرى.', 'The request could not be completed. Please try again.')
+      );
       err.status = res.status;
+      err.staleClient = Boolean(stale);
       err.slow = Date.now() - started > 4000;
+      if (stale) handleStaleClient();
       throw err;
     }
     return payload;
   } finally {
     if (slowTimer) clearTimeout(slowTimer);
   }
+}
+
+let staleHandled = false;
+
+function handleStaleClient() {
+  if (staleHandled) return;
+  staleHandled = true;
+  const box = document.createElement('div');
+  box.className = 'stale-box';
+  box.innerHTML = `<strong>${esc(L('تم تحديث التطبيق', 'The app was updated'))}</strong>
+    <p>${esc(L('نحتاج إعادة تحميل الصفحة مرة واحدة لتعمل النسخة الجديدة. سيفتح الكتاب من جديد بعد التحميل.', 'One page reload is needed so the new version runs. You will need to open the book again afterwards.'))}</p>
+    <button class="primary-btn" id="staleReload">${esc(L('إعادة التحميل', 'Reload'))}</button>`;
+  document.body.appendChild(box);
+  const reload = () => {
+    try {
+      window.location.reload();
+    } catch (e) {}
+  };
+  box.querySelector('#staleReload').addEventListener('click', reload);
+  setTimeout(reload, 2500);
 }
 
 function setEngine(engine) {

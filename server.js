@@ -510,13 +510,19 @@ const BUILD_ID = (process.env.RENDER_GIT_COMMIT || process.env.BUILD_ID || Strin
 let indexHtmlCache = null;
 
 app.use(async (req, res) => {
-  if (req.path.startsWith('/api/')) return bad(res, 404, 'المسار غير موجود.');
+  if (req.path.startsWith('/api/')) {
+    return res.status(404).json({
+      error: 'هذا الإصدار من الصفحة قديم. أعد تحميل الصفحة للمتابعة.',
+      code: 'route_not_found',
+    });
+  }
   try {
     if (!indexHtmlCache) {
       const raw = await fs.readFile(path.join(__dirname, 'public', 'index.html'), 'utf8');
       indexHtmlCache = raw.replace(/__BUILD__/g, BUILD_ID);
     }
-    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Cache-Control', 'no-store, must-revalidate');
+    res.setHeader('X-App-Build', BUILD_ID);
     res.type('html').send(indexHtmlCache);
   } catch (e) {
     res.status(500).send('index.html missing');
