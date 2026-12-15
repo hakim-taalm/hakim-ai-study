@@ -47,6 +47,24 @@ docker run -p 8080:8080 -e GEMINI_API_KEY=... hakim-ai-study
 
 بعد التفعيل، حط رابط الـwebhook الإنتاجي في `N8N_WEBHOOK_URL` عند التطبيق.
 
+## التخزين والكاش (توفير التكلفة)
+
+- `lib/store.js`: الشرح والاختبار بيتولّدوا مرة واحدة لكل درس. المفتاح `sha256` من نص الدرس بعد التنظيف + الصف والمادة واللغة والوحدة + `PROMPT_VERSION`. أول طالب بيولّد، والباقي بياخد نفس الناتج من الذاكرة بدل ما يدفع نفس التوكنز تاني.
+- `POST /api/explain` و`POST /api/quiz` بيقبلوا `regenerate: true` لتجاوز المخزن وإعادة التوليد (وبيكتبوا فوق القديم). الرد بيزوّد حقل `cached` من غير أي تغيير في `markdown` أو `items` أو `engine`.
+- `GET /api/lesson-store` إحصائيات (عدد الدروس المخزنة، hits/misses)، و`POST /api/lesson-store/purge` بجسم `{ "key": "..." }` لدرس واحد أو `{}` للكل، محمي بهيدر `x-hakim-secret` اللي قيمته `N8N_SECRET`. لو المتغير مش مضبوط على السيرفر الراوت مقفول (503).
+- **تخزين دائم اختياري:** لو `DATABASE_URL` موجود، المخزن بيتكتب في Postgres (Neon أو Supabase أو Render) وبيفضل بعد أي restart أو نوم. من غير `DATABASE_URL` التطبيق بيشتغل في الذاكرة زي الأول. لو الداتابيز وقعت أو الاتصال اتأخر، القراءة والكتابة بيرجعوا للذاكرة في صمت (circuit breaker 60 ثانية) والطلب بيكمل عادي. الجدول بيتعمل تلقائيًا (`CREATE TABLE IF NOT EXISTS`) أول مرة.
+- متغيرات التخزين الدائم: `DATABASE_URL` (connection string)، `LESSON_STORE_DRIVER` (`auto` افتراضي: postgres لو فيه DATABASE_URL، وإلا file لو فيه LESSON_STORE_FILE، وإلا memory)، `LESSON_STORE_FILE` (محرك ملف JSON للاستضافة الذاتية والاختبارات)، `LESSON_STORE_TABLE` (افتراضي `lesson_artifacts`)، و`PGSSL_NO_VERIFY=1` لو احتجت تعطيل التحقق من شهادة SSL (مش مستحسن).
+- الحجم الأقصى والصلاحية: `LESSON_STORE_MAX` (افتراضي 400 درس في الذاكرة) و`LESSON_STORE_TTL_MIN` (افتراضي 30 يوم، وبيتطبق على الداتابيز كمان عند التنظيف).
+- `GEMINI_CACHE=1` بيشغّل context caching صريح للجزء الثابت (system + نص الدرس) في نداءات الشرح والاختبار، بمدة `GEMINI_CACHE_TTL_S` (افتراضي 3600 ثانية). لو إنشاء الكاش فشل أو انتهت صلاحيته، الكود بيرجع لنداء عادي من غير ما يقع.
+
+## الاختبارات
+
+```bash
+npm test
+```
+
+`test/run.js` بيشغّل السيرفر الحقيقي على محاكي Gemini محلي (`GEMINI_BASE_URL`)، من غير مفتاح ومن غير أي نداء خارجي.
+
 ## بنية الكود
 
 - `server.js` — سيرفر Express ومسارات `/api/*`.
