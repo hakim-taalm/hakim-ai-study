@@ -1,3 +1,45 @@
+# حكيم AI Study
+
+منتج من منتجات حكيم: يرفع المستخدم كتابًا بصيغة PDF، فيُستخرج النص، ويُقسَّم إلى دروس، ثم يشرح كل درس، ويجيب عن الأسئلة من صفحات الكتاب نفسه، ويولّد اختبارًا يُصحَّح فورًا. عربي أولًا مع دعم الإنجليزية، وبلا حساب ولا قاعدة بيانات.
+
+## ما يحتاجه
+
+- Node.js 20، وأداتا `poppler-utils` و`tesseract-ocr` (بالعربي والإنجليزي) على PATH.
+- مفتاح Gemini على السيرفر فقط، في متغير `GEMINI_API_KEY`. المتصفح لا يرى أي مفتاح.
+
+## التشغيل
+
+```bash
+npm install
+GEMINI_API_KEY=... PORT=8080 node server.js
+```
+
+أو بـDocker:
+
+```bash
+docker build -t hakim-ai-study .
+docker run -p 8080:8080 -e GEMINI_API_KEY=... hakim-ai-study
+```
+
+## متغيرات البيئة الأساسية
+
+| المتغير | مطلوب | المعنى |
+| --- | --- | --- |
+| `GEMINI_API_KEY` | نعم | مفتاح Gemini على السيرفر |
+| `GEMINI_MODEL` | لا | الموديل المستخدم (الافتراضي `gemini-3.5-flash-lite`) |
+| `N8N_WEBHOOK_URL` | لا | مسار n8n البديل لتشغيل خط الذكاء الاصطناعي |
+| `PORT` | لا | منفذ السيرفر |
+
+بقية المتغيرات (حدود الرفع والصفحات والجلسات) في القسم الإنجليزي تحت.
+
+## بنية الكود
+
+- `server.js` — سيرفر Express ومسارات `/api/*`.
+- `lib/` — استخراج النص وOCR، تطبيع العربية وفهرس BM25، تقسيم الدروس، تعليمات الذكاء الاصطناعي، وموجّه الموديل.
+- `public/` — الواجهة (JavaScript عادي، RTL).
+
+---
+
 # Hakim AI Study — MVP
 
 Upload a PDF book, get a lesson index, simple explanations, a chat grounded in the book, and quizzes that are marked instantly.
