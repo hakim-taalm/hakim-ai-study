@@ -32,6 +32,21 @@ docker run -p 8080:8080 -e GEMINI_API_KEY=... hakim-ai-study
 
 بقية المتغيرات (حدود الرفع والصفحات والجلسات) في القسم الإنجليزي تحت.
 
+## وركفلو n8n
+
+السيرفر بيستدعي وركفلو n8n الأول، ولو n8n نايم بيروح لمكالمة Gemini مباشرة. الوركفلو اسمه «Hakim AI Study» ومحفوظ هنا في `n8n/hakim-ai-study.json`.
+
+اللي بيعمله: ويب هوك `POST /webhook/hakim-ai` بيستقبل الطلب، ويتحقق من الهيدر `x-hakim-secret`، ويبني طلب `generateContent` لموديل Gemini (مع `system` و`schema` اختياريين)، ويرجّع رد JSON كما هو.
+
+للاستيراد: في n8n، Workflows ← Import from File ← اختر الملف، وبعدين فعّل الوركفلو. لازم يتوفر في بيئة n8n:
+
+- `GEMINI_API_KEY` — مفتاح Gemini، بيتبعت في هيدر `x-goog-api-key`.
+- `N8N_SECRET` — نفس القيمة اللي في `N8N_SECRET` عند التطبيق، وهي اللي بتتحقق في `x-hakim-secret`.
+
+الملف المرفوع منزوع منه القيمتين: مكانهم تعبيرات `$env.GEMINI_API_KEY` و`$env.N8N_SECRET`. لو نسخة n8n عندك مانعة قراءة متغيرات البيئة من داخل الـnodes (`N8N_BLOCK_ENV_ACCESS_IN_NODE`)، استخدم Header Auth credential أو فعّل القراءة.
+
+بعد التفعيل، حط رابط الـwebhook الإنتاجي في `N8N_WEBHOOK_URL` عند التطبيق.
+
 ## بنية الكود
 
 - `server.js` — سيرفر Express ومسارات `/api/*`.

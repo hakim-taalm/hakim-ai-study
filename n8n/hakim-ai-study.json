@@ -1,0 +1,152 @@
+{
+  "name": "Hakim AI Study",
+  "active": true,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "hakim-ai",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "3ad199d8-b2f5-4fb0-aa6a-b71c68bea6dc",
+      "name": "Hakim Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -40,
+        300
+      ],
+      "webhookId": "2da832d3-8e80-4ef0-9a14-bdba33a21ce0"
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Hakim AI Study pipeline: validate the call, then build the Gemini request.\nconst body = $json.body || $json;\nconst headers = $json.headers || {};\n\nconst SECRET = $env.N8N_SECRET || '';\nif (String(headers['x-hakim-secret'] || '') !== SECRET) {\n  throw new Error('unauthorized: bad x-hakim-secret');\n}\nif (!body || !body.user) {\n  throw new Error('missing user prompt');\n}\n\nconst model = body.model || 'gemini-3.5-flash-lite';\nconst generationConfig = {\n  temperature: typeof body.temperature === 'number' ? body.temperature : 0.35,\n  maxOutputTokens: body.maxTokens || 2048,\n};\nif (body.schema) {\n  generationConfig.responseMimeType = 'application/json';\n  generationConfig.responseSchema = body.schema;\n}\nconst payload = {\n  contents: [{ role: 'user', parts: [{ text: String(body.user) }] }],\n  generationConfig,\n};\nif (body.system) payload.systemInstruction = { parts: [{ text: String(body.system) }] };\n\nreturn [{\n  json: {\n    action: body.action || 'unknown',\n    url: 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent',\n    payload,\n  },\n}];\n"
+      },
+      "id": "637446a5-e52a-46c1-9514-29cad710597a",
+      "name": "Validate and build request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        200,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-goog-api-key",
+              "value": "={{ $env.GEMINI_API_KEY }}"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.payload) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "8519e5cc-b139-444f-948a-2ca3a9fe1a78",
+      "name": "Gemini",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        300
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Turn the Gemini response into { ok, text } for the app backend.\nconst res = $json || {};\ntry {\n  const cand = res.candidates && res.candidates[0];\n  let text = '';\n  if (cand && cand.content && Array.isArray(cand.content.parts)) {\n    text = cand.content.parts.filter((p) => !p.thought).map((p) => p.text || '').join('').trim();\n  }\n  if (!text) {\n    const detail = res.error ? (res.error.message || JSON.stringify(res.error)) : 'no text in response';\n    return [{ json: { ok: false, error: detail } }];\n  }\n  return [{ json: { ok: true, text, engine: 'n8n', usage: res.usageMetadata || null } }];\n} catch (e) {\n  return [{ json: { ok: false, error: e.message } }];\n}\n"
+      },
+      "id": "df0fe1d2-0279-479b-874b-324758d5ccbb",
+      "name": "Parse answer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "bfd57495-058b-4fe4-98d6-d37887b0a769",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        920,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Hakim Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate and build request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate and build request": {
+      "main": [
+        [
+          {
+            "node": "Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini": {
+      "main": [
+        [
+          {
+            "node": "Parse answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse answer": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": null,
+  "pinData": null
+}
