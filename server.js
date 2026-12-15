@@ -22,7 +22,8 @@ const { readVideo, probeVideo } = require('./lib/youtube');
 const units = require('./lib/units');
 const { BookIndex, normalize, tokenize } = require('./lib/text');
 const { buildPageMap, normalizeAiIndex, heuristicIndex } = require('./lib/structure');
-const { generate, parseJson, engineInfo, GEMINI_MODEL } = require('./lib/ai');
+const { generate, generateWithCache, parseJson, engineInfo, GEMINI_MODEL } = require('./lib/ai');
+const lessonStore = require('./lib/store');
 const prompts = require('./lib/prompts');
 
 const app = express();
@@ -662,6 +663,22 @@ app.post('/api/explain', async (req, res) => {
   const text = lessonText(pages, start, end, meta.lang, meta.unit);
   if (!text.trim()) return bad(res, 422, msg(meta.lang, 'لا يوجد نص كافٍ في صفحات هذا الدرس.', 'This lesson has too little text.'));
 
+  const simpler = Boolean(req.body && req.body.simpler);
+  const kind = simpler ? 'explain-simpler' : 'explain';
+  const key = lessonStore.lessonKey({
+    text,
+    grade: meta.grade,
+    subject: meta.subject,
+    lang: meta.lang,
+    unit: meta.unit,
+    kind,
+  });
+  const regenerate = Boolean(req.body && req.body.regenerate);
+  if (!regenerate) {
+    const stored = await lessonStore.get(key);
+    if (stored) return res.json({ markdown: stored.value, engine: stored.engine, cached: true });
+  }
+
   try {
     const p = prompts.explainPrompt({
       lessonText: text,
@@ -671,10 +688,12 @@ app.post('/api/explain', async (req, res) => {
       lessonTitle: meta.lessonTitle,
       subject: meta.subject,
       unit: meta.unit,
-      simpler: Boolean(req.body && req.body.simpler),
+      simpler,
     });
-    const result = await generate('explain', p);
-    res.json({ markdown: result.text, engine: result.engine });
+    const parts = prompts.splitLessonPart(p.user, meta.lang);
+    const result = await generateWithCache('explain', p, parts && { key, system: p.system, text: parts.text, head: parts.head });
+    lessonStore.set(key, { kind, value: result.text, engine: result.engine });
+    res.json({ markdown: result.text, engine: result.engine, cached: false });
   } catch (e) {
     console.error('explain failed:', e.message);
     bad(res, 502, msg(meta.lang, `تعذر توليد الشرح: ${e.message}`, `Could not generate the explanation: ${e.message}`));
@@ -785,6 +804,20 @@ app.post('/api/quiz', async (req, res) => {
     return bad(res, 422, msg(meta.lang, 'نص هذا الدرس قصير جدًا لبناء اختبار منه.', 'This lesson has too little text to build a quiz.'));
   }
 
+  const key = lessonStore.lessonKey({
+    text,
+    grade: meta.grade,
+    subject: meta.subject,
+    lang: meta.lang,
+    unit: meta.unit,
+    kind: 'quiz',
+  });
+  const regenerate = Boolean(req.body && req.body.regenerate);
+  if (!regenerate) {
+    const stored = await lessonStore.get(key);
+    if (stored) return res.json({ items: stored.value, engine: stored.engine, cached: true });
+  }
+
   try {
     const p = prompts.quizPrompt({
       lessonText: text,
@@ -794,11 +827,13 @@ app.post('/api/quiz', async (req, res) => {
       lessonTitle: meta.lessonTitle,
       unit: meta.unit,
     });
-    const result = await generate('quiz', p);
+    const parts = prompts.splitLessonPart(p.user, meta.lang);
+    const result = await generateWithCache('quiz', p, parts && { key, system: p.system, text: parts.text, head: parts.head });
     const parsed = parseJson(result.text);
     const items = buildQuizItems(parsed, end, meta.unit, pages);
     if (items.length < 3) throw new Error(msg(meta.lang, 'الأسئلة المولّدة غير كافية', 'Not enough questions were generated'));
-    res.json({ items, engine: result.engine });
+    lessonStore.set(key, { kind: 'quiz', value: items, engine: result.engine });
+    res.json({ items, engine: result.engine, cached: false });
   } catch (e) {
     console.error('quiz failed:', e.message);
     bad(res, 502, msg(meta.lang, `تعذر إنشاء الاختبار: ${e.message}`, `Could not build the quiz: ${e.message}`));
@@ -909,6 +944,27 @@ app.post('/api/grade', async (req, res) => {
       degraded: true,
     });
   }
+});
+
+/* ------------------------------ lesson store ------------------------------ */
+
+// What is stored right now, and how often it is being reused.
+app.get('/api/lesson-store', (req, res) => res.json(lessonStore.info()));
+
+// Purge one lesson (by key) or everything. Guarded by the same shared secret
+// the n8n webhook uses. With no secret configured the route stays closed, so a
+// deploy can never expose an open purge endpoint by forgetting a variable.
+app.post('/api/lesson-store/purge', async (req, res) => {
+  const secret = process.env.N8N_SECRET || '';
+  if (!secret) {
+    return bad(res, 503, msg('ar', 'التنظيف غير مضبوط على الخادم.', 'Purge is not configured on this server.'));
+  }
+  if (String(req.headers['x-hakim-secret'] || '') !== secret) {
+    return bad(res, 403, msg('ar', 'غير مصرح.', 'Not authorized.'));
+  }
+  const key = req.body && req.body.key ? String(req.body.key) : '';
+  const removed = key ? ((await lessonStore.purge(key)) ? 1 : 0) : await lessonStore.purgeAll();
+  res.json({ removed, store: lessonStore.info() });
 });
 
 // The HTML is rendered with a build stamp so a deploy never leaves a browser
